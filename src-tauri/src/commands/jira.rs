@@ -68,6 +68,11 @@ fn route(method: &str, path: &str) -> Option<String> {
         ("PUT", ["issue", k]) if valid_key(k) && q.is_empty() => api(path),
         ("PUT", ["issue", k, "assignee"]) if valid_key(k) && q.is_empty() => api(path),
         ("POST", ["agile", "sprint", id, "issue"]) if num(id) && q.is_empty() => agile(&path[6..]),
+        // Comment reactions: Atlassian's reactions service (what Jira's web uses; not in the REST API).
+        ("GET", ["tenant_info"]) if q.is_empty() => Some("/_edge/tenant_info".into()),
+        ("POST", ["reactions", "view"]) if q.is_empty() => Some("/gateway/api/reactions/reactions/view".into()),
+        ("POST", ["reactions"]) if q.is_empty() => Some("/gateway/api/reactions/reactions".into()),
+        ("DELETE", ["reactions"]) if q.starts_with("ari=") => Some(format!("/gateway/api/reactions/{path}")),
         _ => None,
     }
 }
@@ -327,10 +332,19 @@ mod tests {
         assert_eq!(route("GET", "agile/board?projectKeyOrId=UAPM").as_deref(), Some("/rest/agile/1.0/board?projectKeyOrId=UAPM"));
         assert_eq!(route("GET", "agile/board/12/sprint?state=active,future").as_deref(), Some("/rest/agile/1.0/board/12/sprint?state=active,future"));
         assert_eq!(route("POST", "agile/sprint/42/issue").as_deref(), Some("/rest/agile/1.0/sprint/42/issue"));
+        assert_eq!(route("GET", "tenant_info").as_deref(), Some("/_edge/tenant_info"));
+        assert_eq!(route("POST", "reactions").as_deref(), Some("/gateway/api/reactions/reactions"));
+        assert_eq!(route("POST", "reactions/view").as_deref(), Some("/gateway/api/reactions/reactions/view"));
+        assert_eq!(
+            route("DELETE", "reactions?ari=ari%3Acloud%3Ajira%3Ax%3Acomment%2F1&emojiId=1f44d&containerAri=ari%3Acloud%3Ajira%3Ax%3Aissue%2F2").as_deref(),
+            Some("/gateway/api/reactions/reactions?ari=ari%3Acloud%3Ajira%3Ax%3Acomment%2F1&emojiId=1f44d&containerAri=ari%3Acloud%3Ajira%3Ax%3Aissue%2F2")
+        );
         assert_eq!(route("GET", "user/assignable/search?issueKey=UAPM-185&query=ana").as_deref(), Some("/rest/api/3/user/assignable/search?issueKey=UAPM-185&query=ana"));
         assert_eq!(route("GET", "user/search?query=ana").as_deref(), Some("/rest/api/3/user/search?query=ana"));
         for (m, p) in [
             ("DELETE", "issue/UAPM-185"),
+            ("DELETE", "reactions"),
+            ("GET", "reactions"),
             ("PUT", "issue/UAPM-185?notifyUsers=false"),
             ("POST", "issue"),
             ("POST", "issue/UAPM-185/attachments"),

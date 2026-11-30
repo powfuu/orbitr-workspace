@@ -2,13 +2,13 @@ import { AnimatePresence, motion } from "framer-motion";
 import { AlertCircle, ArrowLeft, ArrowUpRight, Bot, Check, ChevronDown, Copy, FileText, Loader2, MessageSquare, Paperclip, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { copyForAgent, loadIssue, useJira } from "../../features/jira/jira";
+import { copyForAgent, loadIssue, loadReactions, useJira, type Reaction } from "../../features/jira/jira";
 import type { JiraAttachment, JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
 import { EmptyState, smallButton } from "./JiraBits";
-import { AssigneeMenu, CommentComposer, LabelsEditor, PointsInput, SprintMenu, StatusMenu } from "./JiraEditors";
+import { AssigneeMenu, CommentComposer, LabelsEditor, PointsInput, Reactions, SprintMenu, StatusMenu } from "./JiraEditors";
 import { FileRow, Lightbox, RichText, Thumb, isImage } from "./JiraMedia";
 
 const SHOWN_ATTACHMENTS = 4;
@@ -72,6 +72,10 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
   // After an edit: refetch quietly (no skeleton) so the page reflects Jira.
+  const [reactions, setReactions] = useState<Record<string, Reaction[]>>({});
+  useEffect(() => {
+    if (issue) loadReactions(issue).then(setReactions, () => setReactions({}));
+  }, [issue]);
   const reload = useCallback(() => void loadIssue(issueKey).then(setIssue, () => undefined), [issueKey]);
   const [allFiles, setAllFiles] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -220,6 +224,7 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
                           </span>
                         </div>
                         <RichText text={c.body} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} mentions={c.mentionNames} />
+                        <Reactions issue={issue} commentId={c.id} list={reactions[c.id] ?? []} onChange={(l) => setReactions((m) => ({ ...m, [c.id]: l }))} />
                       </div>
                     </li>
                   );

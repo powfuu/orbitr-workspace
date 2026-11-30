@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { AtSign, Check, ChevronDown, Loader2, Plus, Send, UserRound, X } from "lucide-react";
+import { AtSign, Check, ChevronDown, Loader2, Plus, Send, Smile, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { addComment, assign, assignable, moveToSprint, openSprintsOf, people, setFields, transition, transitions, useJira, type JiraUser, type Transition } from "../../features/jira/jira";
+import { addComment, assign, assignable, moveToSprint, openSprintsOf, people, setFields, toggleReaction, transition, transitions, useJira, type JiraUser, type Reaction, type Transition } from "../../features/jira/jira";
 import type { JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { hasMod } from "../../lib/platform";
@@ -379,6 +379,72 @@ export function CommentComposer({ issue, done }: { issue: JiraIssue; done: Done 
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+const QUICK = ["1f44d", "1f44e", "1f525", "1f60d", "1f602", "1f622"];
+const emoji = (id: string) => {
+  try {
+    return String.fromCodePoint(...id.split("-").map((h) => parseInt(h, 16)));
+  } catch {
+    return "❔";
+  }
+};
+
+/** Reaction pills under a comment (click to toggle yours) and a picker for Jira's quick reactions. */
+export function Reactions({ issue, commentId, list, onChange }: { issue: JiraIssue; commentId: string; list: Reaction[]; onChange: (r: Reaction[]) => void }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const toggle = async (emojiId: string) => {
+    setOpen(false);
+    const mine = list.find((r) => r.emojiId === emojiId)?.reacted ?? false;
+    // Optimistic: show it right away, put it back if Jira refuses.
+    const before = list;
+    const next = mine
+      ? list.map((r) => (r.emojiId === emojiId ? { ...r, count: r.count - 1, reacted: false } : r)).filter((r) => r.count > 0)
+      : list.some((r) => r.emojiId === emojiId)
+        ? list.map((r) => (r.emojiId === emojiId ? { ...r, count: r.count + 1, reacted: true } : r))
+        : [...list, { emojiId, count: 1, reacted: true }];
+    onChange(next);
+    setBusy(emojiId);
+    try {
+      const fresh = await toggleReaction(issue, commentId, emojiId, !mine);
+      if (fresh.length || mine) onChange(fresh);
+    } catch (e) {
+      onChange(before);
+      toast({ kind: "error", title: "Jira didn't accept the reaction", detail: String(e).replace(/^Error:\s*/, "") });
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+      {list.map((r) => (
+        <button
+          key={r.emojiId}
+          onClick={() => void toggle(r.emojiId)}
+          disabled={busy === r.emojiId}
+          title={r.reacted ? "Remove your reaction" : "React"}
+          className={cn("flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] ring-1 transition", r.reacted ? "bg-fg/10 font-medium text-fg ring-fg/40" : "text-fg-2 ring-line hover:bg-surface")}
+        >
+          <span className="text-[15px] leading-none">{emoji(r.emojiId)}</span>
+          {r.count}
+        </button>
+      ))}
+      <Popover open={open} setOpen={setOpen} width={232} trigger={
+        <button onClick={() => setOpen(!open)} title="Add reaction" className="flex h-7 items-center gap-1 rounded-full px-2 text-[12px] text-muted ring-1 ring-line hover:bg-surface hover:text-fg">
+          <Smile size={14} /> <Plus size={11} />
+        </button>
+      }>
+        <div className="flex justify-between p-1">
+          {QUICK.map((id) => (
+            <button key={id} onClick={() => void toggle(id)} className="grid size-9 place-items-center rounded-lg text-[20px] transition-transform hover:scale-110 hover:bg-surface">
+              {emoji(id)}
+            </button>
+          ))}
+        </div>
+      </Popover>
     </div>
   );
 }

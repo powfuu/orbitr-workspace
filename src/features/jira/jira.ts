@@ -10,7 +10,7 @@ import { buildJql, commentToAdf, jiraFields, issueKeysFromBranches, issueToMarkd
 /** Read-only Jira Cloud: connection (token in the Keychain), searches, issues and an inbox. */
 
 const LIST_FIELDS = "summary,status,issuetype,priority,assignee,updated";
-const ISSUE_FIELDS = "summary,status,issuetype,priority,assignee,reporter,labels,updated,description,comment,attachment";
+const ISSUE_FIELDS = "summary,status,issuetype,priority,assignee,reporter,labels,updated,description,comment,attachment,project";
 const INBOX_DAYS = 30;
 const POLL_MS = 3 * 60_000;
 
@@ -161,7 +161,7 @@ export async function copyForAgent(issue: JiraIssue) {
 
 // ---- Edits (each one an explicit action on the issue page) ----
 
-const send = async <T,>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) => {
+const send = async <T,>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown) => {
   const text = await invoke<string>("jira_send", { ...creds(), method, path, body: body === undefined ? null : JSON.stringify(body) });
   return (text ? JSON.parse(text) : null) as T;
 };
@@ -213,3 +213,84 @@ export async function people(query: string): Promise<JiraUser[]> {
 
 /** Posts a comment; "@Name" of people picked in the composer become real mentions. */
 export const addComment = (key: string, text: string, people: Record<string, string>) => send("POST", `issue/${key}/comment`, { body: commentToAdf(text, people) });
+
+// ---- Comment reactions ----
+// Jira's public API has none; this is the reactions service Jira's own web uses
+// (POST reactions/view, POST reactions, DELETE reactions — from @atlaskit/reactions). How Jira names
+// a comment there (its "ARI") isn't documented, so the candidates below are tried and the one that
+// returns the reactions already visible in Jira is remembered.
+
+export interface Reaction {
+  emojiId: string;
+  count: number;
+  reacted: boolean;
+}
+
+let cloud: Promise<string> | null = null;
+const cloudId = () => (cloud ??= send<{ cloudId: string }>("GET", "tenant_info").then((r) => r.cloudId, (e) => ((cloud = null), Promise.reject(e))));
+
+type Shape = { ari: (c: string, i: JiraIssue, comment: string) => string; container: (c: string, i: JiraIssue) => string };
+const SHAPES: Shape[] = [
+  { ari: (c, _i, m) => `ari:cloud:jira:${c}:comment/${m}`, container: (c, i) => `ari:cloud:jira:${c}:issue/${i.issueId}` },
+  { ari: (c, i, m) => `ari:cloud:jira:${c}:comment/${i.issueId}/${m}`, container: (c, i) => `ari:cloud:jira:${c}:issue/${i.issueId}` },
+  { ari: (c, _i, m) => `ari:cloud:jira:${c}:comment/${m}`, container: (c, i) => `ari:cloud:jira:${c}:project/${i.projectId}` },
+  { ari: (c, i, m) => `ari:cloud:jira:${c}:comment/${i.issueId}/${m}`, container: (c, i) => `ari:cloud:jira:${c}:project/${i.projectId}` },
+];
+const SHAPE_KEY = "orbitr.jira.reactionShape";
+let shape: number | null = (() => {
+  try {
+    const v = localStorage.getItem(SHAPE_KEY);
+    return v === null ? null : Number(v);
+  } catch {
+    return null;
+  }
+})();
+const remember = (n: number) => {
+  shape = n;
+  try {
+    localStorage.setItem(SHAPE_KEY, String(n));
+  } catch {
+    /* per-session only */
+  }
+};
+
+type Raw = { emojiId: string; count: number; reacted: boolean; ari?: string };
+const toReactions = (list: Raw[] = []) => list.filter((r) => r.count > 0).map((r) => ({ emojiId: r.emojiId, count: r.count, reacted: !!r.reacted }));
+
+/** Reactions per comment id for an issue ({} when there are none or the service isn't reachable). */
+export async function loadReactions(issue: JiraIssue): Promise<Record<string, Reaction[]>> {
+  if (!issue.comments.length || !issue.issueId) return {};
+  const c = await cloudId();
+  const tryShape = async (n: number) => {
+    const s = SHAPES[n]!;
+    const aris = issue.comments.map((m) => s.ari(c, issue, m.id));
+    const res = await send<Record<string, Raw[]>>("POST", "reactions/view", { containerAri: s.container(c, issue), aris });
+    return Object.fromEntries(issue.comments.map((m, i) => [m.id, toReactions(res?.[aris[i]!])]));
+  };
+  if (shape !== null) return tryShape(shape);
+  for (let n = 0; n < SHAPES.length; n++) {
+    try {
+      const r = await tryShape(n);
+      if (Object.values(r).some((x) => x.length)) {
+        remember(n);
+        return r;
+      }
+    } catch {
+      /* next shape */
+    }
+  }
+  return {};
+}
+
+/** Adds or removes your reaction; returns the comment's reactions afterwards. */
+export async function toggleReaction(issue: JiraIssue, commentId: string, emojiId: string, on: boolean): Promise<Reaction[]> {
+  const c = await cloudId();
+  const s = SHAPES[shape ?? 0]!;
+  const ari = s.ari(c, issue, commentId);
+  const containerAri = s.container(c, issue);
+  const res = on
+    ? await send<{ reactions: Raw[] }>("POST", "reactions", { emojiId, ari, containerAri })
+    : await send<{ reactions: Raw[] }>("DELETE", `reactions?ari=${encodeURIComponent(ari)}&emojiId=${emojiId}&containerAri=${encodeURIComponent(containerAri)}`);
+  if (shape === null) remember(0);
+  return toReactions(res?.reactions);
+}

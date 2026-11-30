@@ -44,6 +44,9 @@ export interface JiraIssue {
   /** Sprints the issue has been in, latest first. */
   sprints: JiraSprint[];
   project: string;
+  /** Numeric ids (reactions need them). */
+  issueId: string;
+  projectId: string;
   assigneeId: string;
   points: number | null;
   /** The story points field this issue uses ("" when the site has none). */
@@ -174,7 +177,7 @@ function mentionsIn(doc: unknown, attr: "id" | "text" = "id"): string[] {
 
 // ---- Issues ----
 
-type Raw = { key: string; fields: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Raw = { key: string; id?: string; fields: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
 export function parseIssue(raw: Raw, site: string, sprintField?: string, pointsFields: string[] = []): JiraIssue {
   const f = raw.fields ?? {};
@@ -205,6 +208,8 @@ export function parseIssue(raw: Raw, site: string, sprintField?: string, pointsF
       .map((x: Record<string, any>) => ({ id: Number(x.id), name: String(x.name ?? ""), state: String(x.state ?? ""), start: String(x.startDate ?? "").slice(0, 10), end: String(x.endDate ?? "").slice(0, 10) })) // eslint-disable-line @typescript-eslint/no-explicit-any
       .sort((a: JiraSprint, b: JiraSprint) => b.start.localeCompare(a.start) || b.id - a.id),
     project: raw.key.split("-")[0] ?? "",
+    issueId: String(raw.id ?? ""),
+    projectId: String(f.project?.id ?? ""),
     assigneeId: f.assignee?.accountId ?? "",
     points: pf && typeof f[pf] === "number" ? f[pf] : null,
     pointsField: pf,
