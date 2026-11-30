@@ -12,7 +12,6 @@ import { ThemePicker } from "./ThemePicker";
 import { Select } from "../ui/Select";
 import { SnippetsSection } from "./SnippetsSection";
 import { JiraAccountRow } from "../jira/JiraAccountRow";
-import { OutlookAccountRow } from "../outlook/OutlookAccountRow";
 import { NVIM_CONFIGS } from "../../features/editors/nvimConfigs";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -173,10 +172,6 @@ export function SettingsView() {
 
       <Section title="Jira">
         <JiraAccountRow />
-      </Section>
-
-      <Section title="Outlook">
-        <OutlookAccountRow />
       </Section>
 
       <Section title="Voice">

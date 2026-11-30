@@ -6,4 +6,3 @@ pub mod voice;
 pub mod git;
 pub mod fonts;
 pub mod jira;
-pub mod outlook;

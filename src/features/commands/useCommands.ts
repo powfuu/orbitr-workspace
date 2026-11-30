@@ -1,10 +1,9 @@
 import { openJira } from "../jira/jira";
-import { openOutlook } from "../outlook/outlook";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderPlus,
   FolderSearch, Gauge, GitBranch, Maximize2, Keyboard, LayoutDashboard, LayoutGrid, ListTree, MessagesSquare, Mic, Palette, PanelLeft,
   PanelRight, Pencil, Plus, RefreshCw, RotateCw, Rows2, Search, Settings, Sparkles, Square, SquareTerminal, TextQuote,
-  CalendarDays, Ticket, Trash2, X, type LucideIcon } from "lucide-react";
+  Ticket, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLayout } from "../../stores/layoutStore";
 import { getActiveTabs, useTabs } from "../../stores/tabStore";
@@ -112,7 +111,6 @@ export function useCommands(): Command[] {
 
     // Navigate
     add({ id: "integrations", title: "Integrations (install agents and editors)", group: "Navigate", icon: Blocks, keywords: "install agents editors neovim", run: () => tabs.open({ type: "integrations" }) });
-    add({ id: "outlook", title: "Outlook (meetings, mail)", group: "Navigate", icon: CalendarDays, keywords: "calendar meetings teams join mail email", run: () => openOutlook() });
     add({ id: "jira", title: "Jira (inbox, my issues, branches)", group: "Navigate", icon: Ticket, keywords: "issues tickets mentions comments", run: () => openJira() });
     add({ id: "news", title: "News (agent updates, popular models)", group: "Navigate", icon: Newspaper, keywords: "models trending updates changelog", run: () => tabs.open({ type: "news" }) });
     add({ id: "dashboard", title: "Go to Dashboard", group: "Navigate", icon: LayoutDashboard, keywords: "home inicio", run: () => tabs.open({ type: "home" }) });

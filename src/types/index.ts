@@ -63,7 +63,6 @@ export type TabTarget =
   | { type: "integrations" }
   | { type: "news" }
   | { type: "jira" }
-  | { type: "outlook" }
   | { type: "git"; id: ID };
 
 export interface Tab {
