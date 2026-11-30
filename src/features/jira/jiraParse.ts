@@ -1,0 +1,270 @@
+/** Pure Jira helpers (testable): branch → keys, Atlassian rich text → Markdown, issue model, JQL. */
+
+export interface JiraComment {
+  id: string;
+  author: string;
+  authorId: string;
+  /** Account ids mentioned in the comment. */
+  mentions: string[];
+  created: string;
+  body: string;
+}
+export interface JiraAttachment {
+  id: string;
+  filename: string;
+  mimeType: string;
+  size: number;
+}
+export interface JiraIssue {
+  key: string;
+  summary: string;
+  url: string;
+  type: string;
+  status: string;
+  statusCategory: string;
+  priority: string;
+  assignee: string;
+  reporter: string;
+  labels: string[];
+  updated: string;
+  description: string;
+  comments: JiraComment[];
+  attachments: JiraAttachment[];
+}
+
+const KEY_IN = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)(?!\d)/g;
+const KEY_ONLY = /^[A-Za-z][A-Za-z0-9]+-\d+$/;
+
+/** Issue keys found in branch names (feature/UAPM-185-x → UAPM-185), uppercase, first-seen order. */
+export function issueKeysFromBranches(branches: string[]): string[] {
+  const out = new Set<string>();
+  for (const b of branches) for (const m of b.matchAll(KEY_IN)) out.add(m[1]!.toUpperCase());
+  return [...out];
+}
+
+// ---- Atlassian Document Format → Markdown ----
+
+interface Node {
+  type: string;
+  text?: string;
+  attrs?: Record<string, unknown>;
+  marks?: { type: string; attrs?: Record<string, unknown> }[];
+  content?: Node[];
+}
+
+function inline(nodes: Node[] = []): string {
+  return nodes
+    .map((n) => {
+      switch (n.type) {
+        case "text": {
+          let t = n.text ?? "";
+          for (const m of n.marks ?? []) {
+            if (m.type === "code") t = `\`${t}\``;
+            else if (m.type === "strong") t = `**${t}**`;
+            else if (m.type === "em") t = `_${t}_`;
+            else if (m.type === "strike") t = `~~${t}~~`;
+            else if (m.type === "link") t = `[${t}](${String(m.attrs?.href ?? "")})`;
+          }
+          return t;
+        }
+        case "hardBreak":
+          return "\n";
+        case "mention":
+        case "emoji":
+          return String(n.attrs?.text ?? n.attrs?.shortName ?? "");
+        case "inlineCard":
+          return String(n.attrs?.url ?? "");
+        case "status":
+          return `[${String(n.attrs?.text ?? "")}]`;
+        case "date":
+          return new Date(Number(n.attrs?.timestamp ?? 0)).toISOString().slice(0, 10);
+        default:
+          return n.content ? inline(n.content) : n.text ?? "";
+      }
+    })
+    .join("");
+}
+
+const media = (n: Node) => `[image: ${String(n.attrs?.alt ?? n.attrs?.filename ?? n.attrs?.id ?? "attachment")}]`;
+
+function list(n: Node, ordered: boolean, depth: number): string {
+  return (n.content ?? [])
+    .map((item, i) => {
+      const bullet = ordered ? `${i + 1}.` : "-";
+      const pad = "  ".repeat(depth);
+      const parts = (item.content ?? []).map((c) =>
+        c.type === "bulletList" || c.type === "orderedList" ? list(c, c.type === "orderedList", depth + 1) : block(c, depth),
+      );
+      const [first = "", ...rest] = parts;
+      return [`${pad}${bullet} ${first}`, ...rest].join("\n");
+    })
+    .join("\n");
+}
+
+function block(n: Node, depth = 0): string {
+  switch (n.type) {
+    case "paragraph":
+      return inline(n.content);
+    case "heading":
+      return `${"#".repeat(Number(n.attrs?.level ?? 2))} ${inline(n.content)}`;
+    case "bulletList":
+      return list(n, false, depth);
+    case "orderedList":
+      return list(n, true, depth);
+    case "codeBlock":
+      return `\`\`\`${String(n.attrs?.language ?? "")}\n${inline(n.content)}\n\`\`\``;
+    case "blockquote":
+    case "panel":
+      return blocks(n.content).split("\n").map((l) => `> ${l}`).join("\n");
+    case "rule":
+      return "---";
+    case "media":
+      return media(n);
+    case "mediaSingle":
+    case "mediaGroup":
+      return (n.content ?? []).map(media).join("\n");
+    case "table": {
+      const rows = (n.content ?? []).map((r) => `| ${(r.content ?? []).map((c) => blocks(c.content).replace(/\n+/g, " ")).join(" | ")} |`);
+      const cols = n.content?.[0]?.content?.length ?? 0;
+      return [rows[0], `|${" --- |".repeat(cols)}`, ...rows.slice(1)].join("\n");
+    }
+    default:
+      return n.content ? blocks(n.content) : n.text ?? "";
+  }
+}
+
+const blocks = (nodes: Node[] = []) => nodes.map((n) => block(n)).filter((s) => s !== "").join("\n\n");
+
+/** Jira's rich text (ADF) as Markdown; plain strings pass through. */
+export function adfToMarkdown(doc: unknown): string {
+  if (!doc) return "";
+  if (typeof doc === "string") return doc;
+  return blocks((doc as Node).content);
+}
+
+/** Account ids of every @mention in a rich-text document. */
+function mentionsIn(doc: unknown): string[] {
+  const out: string[] = [];
+  const walk = (n?: Node) => {
+    if (!n || typeof n !== "object") return;
+    if (n.type === "mention" && n.attrs?.id) out.push(String(n.attrs.id));
+    n.content?.forEach(walk);
+  };
+  walk(doc as Node);
+  return out;
+}
+
+// ---- Issues ----
+
+type Raw = { key: string; fields: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
+
+export function parseIssue(raw: Raw, site: string): JiraIssue {
+  const f = raw.fields ?? {};
+  return {
+    key: raw.key,
+    summary: f.summary ?? "",
+    url: `https://${site}/browse/${raw.key}`,
+    type: f.issuetype?.name ?? "",
+    status: f.status?.name ?? "",
+    statusCategory: f.status?.statusCategory?.key ?? "",
+    priority: f.priority?.name ?? "",
+    assignee: f.assignee?.displayName ?? "Unassigned",
+    reporter: f.reporter?.displayName ?? "",
+    labels: f.labels ?? [],
+    updated: f.updated ?? "",
+    description: adfToMarkdown(f.description),
+    comments: (f.comment?.comments ?? []).map((c: Record<string, any>) => ({ // eslint-disable-line @typescript-eslint/no-explicit-any
+      id: String(c.id),
+      author: c.author?.displayName ?? "",
+      authorId: c.author?.accountId ?? "",
+      mentions: mentionsIn(c.body),
+      created: c.created ?? "",
+      body: adfToMarkdown(c.body),
+    })),
+    attachments: (f.attachment ?? []).map((a: Record<string, any>) => ({ id: String(a.id), filename: a.filename, mimeType: a.mimeType ?? "", size: a.size ?? 0 })), // eslint-disable-line @typescript-eslint/no-explicit-any
+  };
+}
+
+const when = (iso: string) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : "");
+const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
+/** The whole issue as Markdown, ready to paste into an agent. */
+export function issueToMarkdown(i: JiraIssue): string {
+  const meta = [
+    `- Type: ${i.type}`,
+    `- Status: ${i.status}`,
+    i.priority && `- Priority: ${i.priority}`,
+    `- Assignee: ${i.assignee}`,
+    i.reporter && `- Reporter: ${i.reporter}`,
+    i.labels.length > 0 && `- Labels: ${i.labels.join(", ")}`,
+  ].filter(Boolean);
+  const out = [`# ${i.key}: ${i.summary}`, i.url, meta.join("\n"), "## Description", i.description || "_No description._"];
+  if (i.comments.length) out.push("## Comments", i.comments.map((c) => `### ${c.author} · ${when(c.created)}\n\n${c.body}`).join("\n\n"));
+  if (i.attachments.length) out.push("## Attachments", i.attachments.map((a) => `- ${a.filename} (${a.mimeType || "file"}, ${kb(a.size)})`).join("\n"));
+  return out.join("\n\n") + "\n";
+}
+
+// ---- JQL ----
+
+export type JiraView = "mine" | "branches" | "search";
+
+const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+
+/** JQL for a filter; null when there's nothing to ask for. User text is always quoted. */
+export function buildJql({ view, keys = [], text = "", status }: { view: JiraView; keys?: string[]; text?: string; status?: string }): string | null {
+  const and: string[] = [];
+  if (view === "mine") and.push("assignee = currentUser()", "resolution = Unresolved");
+  if (view === "branches") {
+    const valid = keys.filter((k) => KEY_ONLY.test(k));
+    if (!valid.length) return null;
+    and.push(`key in (${valid.join(", ")})`);
+  }
+  if (view === "search") {
+    const t = text.trim();
+    if (!t) return null;
+    if (KEY_ONLY.test(t)) return `key = ${t.toUpperCase()}`;
+    and.push(`text ~ ${quote(t)}`);
+  }
+  if (status) and.push(`status = ${quote(status)}`);
+  return `${and.join(" AND ")} ORDER BY updated DESC`;
+}
+
+// ---- Notifications ----
+
+export interface JiraNotification {
+  /** "<KEY>#<commentId>", stable for read/unread. */
+  id: string;
+  kind: "mention" | "comment";
+  issueKey: string;
+  summary: string;
+  url: string;
+  commentId: string;
+  author: string;
+  created: string;
+  excerpt: string;
+}
+
+/**
+ * Comments from other people since `since` on the given issues: "mention" when they @mention
+ * you, otherwise "comment" (activity on issues you're involved in). Newest first.
+ */
+export function notificationsFrom(issues: JiraIssue[], meId: string, since: number): JiraNotification[] {
+  const out: JiraNotification[] = [];
+  for (const i of issues) {
+    for (const c of i.comments) {
+      if (c.authorId === meId || Date.parse(c.created) < since) continue;
+      out.push({
+        id: `${i.key}#${c.id}`,
+        kind: c.mentions.includes(meId) ? "mention" : "comment",
+        issueKey: i.key,
+        summary: i.summary,
+        url: `${i.url}?focusedCommentId=${c.id}`,
+        commentId: c.id,
+        author: c.author,
+        created: c.created,
+        excerpt: c.body.replace(/\s+/g, " ").trim().slice(0, 180),
+      });
+    }
+  }
+  return out.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
+}

@@ -6,6 +6,7 @@ import { AgentView } from "../../components/agents/AgentView";
 import { SettingsView } from "../../components/settings/SettingsView";
 import { GitView } from "../../components/git/GitView";
 import { IntegrationsView, NewsView } from "../../components/workspace/SectionPage";
+import { JiraView } from "../../components/jira/JiraView";
 
 export function renderTarget(t: TabTarget) {
   switch (t.type) {
@@ -16,6 +17,7 @@ export function renderTarget(t: TabTarget) {
     case "settings": return <SettingsView />;
     case "integrations": return <IntegrationsView />;
     case "news": return <NewsView />;
+    case "jira": return <JiraView />;
     case "git": return <GitView id={t.id} />;
   }
 }

@@ -32,6 +32,7 @@ import { WorkspaceSwitcher } from "./WorkspaceSwitcher";
 import { SidebarHint, SidebarSection } from "./SidebarSection";
 import { SidebarItem } from "./SidebarItem";
 import { FolderedList } from "./FolderedList";
+import { JiraSidebarSection } from "../jira/JiraSidebarSection";
 import { useFolders, useRenaming } from "../../features/sidebar/folderStore";
 
 export function Sidebar() {
@@ -294,6 +295,8 @@ export function Sidebar() {
             />
           )}
         </SidebarSection>
+
+        <JiraSidebarSection />
       </div>
 
       <div className="flex h-10 shrink-0 items-center justify-between border-t border-line-soft px-2">
