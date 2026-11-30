@@ -34,6 +34,7 @@ pub fn run() {
             commands::agents::agent_changes,
             commands::agents::agent_news_fetch,
             commands::jira::jira_connect,
+            commands::jira::jira_discover,
             commands::jira::jira_disconnect,
             commands::jira::jira_connected,
             commands::jira::jira_get,

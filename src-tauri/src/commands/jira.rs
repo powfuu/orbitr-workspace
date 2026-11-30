@@ -107,6 +107,68 @@ pub async fn jira_connect(site: String, email: String, token: String) -> Result<
     Ok(me["displayName"].as_str().unwrap_or(&email).to_string())
 }
 
+#[derive(serde::Serialize)]
+pub struct Found {
+    site: String,
+    email: String,
+    name: String,
+}
+
+/// Site names to try: email domains (profile.es → profile) and remote owners (bitbucket.org/mutuamm → mutuamm).
+fn site_guesses(emails: &[String], remotes: &[String], known: Option<&str>) -> Vec<String> {
+    let mut out: Vec<String> = known.map(|k| vec![k.to_string()]).unwrap_or_default();
+    let labels = emails
+        .iter()
+        .filter_map(|e| e.split('@').nth(1)?.split('.').next().map(String::from))
+        .chain(remotes.iter().filter_map(|u| {
+            // https://user@host/owner/repo.git or git@host:owner/repo.git
+            let path = u.rsplit_once(':').filter(|_| !u.contains("://")).map(|(_, p)| p).unwrap_or_else(|| u.splitn(4, '/').nth(3).unwrap_or(""));
+            path.split('/').next().map(|o| o.to_ascii_lowercase())
+        }));
+    for l in labels {
+        let site = format!("{l}.atlassian.net");
+        if valid_site(&site) && !out.contains(&site) {
+            out.push(site);
+        }
+    }
+    out
+}
+
+/// Token-only connect: email from git config, site guessed; tries each pair against /myself.
+#[tauri::command]
+pub async fn jira_discover(token: String, repos: Vec<String>, known_site: Option<String>, known_email: Option<String>) -> Result<Found, String> {
+    let (emails, remotes) = tauri::async_runtime::spawn_blocking(move || {
+        let mut emails: Vec<String> = known_email.into_iter().filter(|e| e.contains('@')).collect();
+        let mut remotes = vec![];
+        let global = std::env::var("HOME").unwrap_or_default();
+        for r in repos.iter().map(String::as_str).chain(std::iter::once(global.as_str())) {
+            if let Ok(e) = crate::git::git(r, &["config", "user.email"]) {
+                let e = e.trim().to_string();
+                if e.contains('@') && !emails.contains(&e) {
+                    emails.push(e);
+                }
+            }
+            if let Ok(u) = crate::git::git(r, &["remote", "get-url", "origin"]) {
+                remotes.push(u.trim().to_string());
+            }
+        }
+        (emails, remotes)
+    })
+    .await
+    .map_err(|e| e.to_string())?;
+    let token = token.trim().to_string();
+    for site in site_guesses(&emails, &remotes, known_site.as_deref()).into_iter().take(6) {
+        for email in emails.iter().take(3) {
+            if let Ok(res) = get(&site, email, &token, &format!("https://{site}/rest/api/3/myself")).await {
+                let me: serde_json::Value = res.json().await.map_err(|e| e.to_string())?;
+                keychain::set(&account(&site, email), &token)?;
+                return Ok(Found { site, email: email.clone(), name: me["displayName"].as_str().unwrap_or(email).to_string() });
+            }
+        }
+    }
+    Err("not found".into())
+}
+
 #[tauri::command]
 pub fn jira_disconnect(site: String, email: String) {
     keychain::delete(&account(&site, &email));
@@ -158,6 +220,10 @@ mod tests {
         for bad in ["evil.com", "acme.atlassian.net.evil.com", ".atlassian.net", "ACME.atlassian.net", "a/b.atlassian.net", "-x.atlassian.net"] {
             assert!(!valid_site(bad), "{bad}");
         }
+        assert_eq!(
+            site_guesses(&["e@profile.es".into()], &["https://u@bitbucket.org/mutuamm/app.git".into(), "git@github.com:Acme/x.git".into()], None),
+            vec!["profile.atlassian.net", "mutuamm.atlassian.net", "acme.atlassian.net"]
+        );
         assert!(valid_path("myself"));
         assert!(valid_path("search/jql?jql=key%20%3D%20UAPM-185&fields=summary"));
         assert!(valid_path("issue/UAPM-185"));

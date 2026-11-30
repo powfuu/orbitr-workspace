@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { ArrowUpRight, KeyRound, Loader2, Lock, Ticket } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import { cleanSite, connect, useJira } from "../../features/jira/jira";
+import { cleanSite, connect, connectWithToken, useJira } from "../../features/jira/jira";
 
 const TOKEN_PAGE = "https://id.atlassian.com/manage-profile/security/api-tokens";
 
@@ -28,16 +28,23 @@ export function JiraConnect() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = /\.atlassian\.net$/.test(cleanSite(site)) && email.includes("@") && token.trim().length > 10;
+  // Site + email only appear when Orbitr couldn't work them out from the token.
+  const [manual, setManual] = useState(false);
+  const ready = token.trim().length > 10 && (!manual || (/\.atlassian\.net$/.test(cleanSite(site)) && email.includes("@")));
 
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
     try {
-      await connect(site, email, token);
+      if (manual) await connect(site, email, token);
+      else await connectWithToken(token);
     } catch (e) {
-      setError(String(e));
+      const msg = String(e);
+      if (!manual && /not found/i.test(msg)) {
+        setManual(true);
+        setError("Couldn't find your Jira site with this token. Add your site and Jira email below.");
+      } else setError(msg);
     } finally {
       setBusy(false);
     }
@@ -64,12 +71,6 @@ export function JiraConnect() {
         </p>
 
         <div className="mt-6 space-y-4">
-          <Field label="Site">
-            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="yourcompany.atlassian.net" autoFocus spellCheck={false} />
-          </Field>
-          <Field label="Email">
-            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} />
-          </Field>
           <Field
             label="API token"
             hint={
@@ -78,8 +79,18 @@ export function JiraConnect() {
               </button>
             }
           >
-            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" />
+            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" autoFocus />
           </Field>
+          {manual && (
+            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="space-y-4 overflow-hidden">
+          <Field label="Site">
+            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="yourcompany.atlassian.net" spellCheck={false} />
+          </Field>
+          <Field label="Email">
+            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} />
+          </Field>
+            </motion.div>
+          )}
         </div>
 
         {error && (
