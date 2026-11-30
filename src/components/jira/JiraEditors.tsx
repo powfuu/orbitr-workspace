@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AtSign, Check, ChevronDown, Loader2, Plus, Send, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { addComment, assign, assignable, moveToSprint, openSprintsOf, people, setFields, needsWebSignIn, toggleReaction, webSignIn, transition, transitions, useJira, type JiraUser, type Reaction, type Transition } from "../../features/jira/jira";
+import { addComment, assign, assignable, moveToSprint, openSprintsOf, people, setFields, transition, transitions, useJira, type JiraUser, type Transition } from "../../features/jira/jira";
 import type { JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { hasMod } from "../../lib/platform";
@@ -383,58 +383,3 @@ export function CommentComposer({ issue, done }: { issue: JiraIssue; done: Done 
   );
 }
 
-const LIKE = "1f44d";
-
-/** 👍 under a comment: shows the count and toggles yours. */
-export function Reactions({ issue, commentId, list, onChange }: { issue: JiraIssue; commentId: string; list: Reaction[]; onChange: (r: Reaction[]) => void }) {
-  const [busy, setBusy] = useState(false);
-  const [signIn, setSignIn] = useState<"no" | "needed" | "waiting">("no");
-  const like = list.find((r) => r.emojiId === LIKE);
-  const mine = like?.reacted ?? false;
-  const count = like?.count ?? 0;
-  const toggle = async () => {
-    const before = list;
-    const others = list.filter((r) => r.emojiId !== LIKE);
-    const n = count + (mine ? -1 : 1);
-    onChange(n > 0 ? [...others, { emojiId: LIKE, count: n, reacted: !mine }] : others);
-    setBusy(true);
-    try {
-      const fresh = await toggleReaction(issue, commentId, LIKE, !mine);
-      if (fresh.length || mine) onChange(fresh);
-    } catch (e) {
-      onChange(before);
-      if (needsWebSignIn(e)) setSignIn("needed");
-      else toast({ kind: "error", title: "Couldn't like the comment", detail: String(e).replace(/^Error:\s*/, "") });
-    } finally {
-      setBusy(false);
-    }
-  };
-  return (
-    <div className="mt-2.5 flex flex-wrap items-center">
-      <button
-        onClick={() => void toggle()}
-        disabled={busy}
-        title={mine ? "Remove your like" : "Like"}
-        className={cn("flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[13px] ring-1 transition active:scale-95", mine ? "bg-fg/10 font-medium text-fg ring-fg/40" : "text-muted ring-line hover:bg-surface hover:text-fg")}
-      >
-        <span className={cn("text-[15px] leading-none transition", !mine && !count && "opacity-60 grayscale")}>👍</span>
-        {count > 0 && count}
-      </button>
-      {signIn !== "no" && (
-        <button
-          disabled={signIn === "waiting"}
-          onClick={() => {
-            setSignIn("waiting");
-            webSignIn().then(
-              () => (setSignIn("no"), toast({ kind: "success", title: "Signed in to Jira web", detail: "Likes work now." }), void toggle()),
-              (e) => (setSignIn("needed"), toast({ kind: "error", title: "Jira sign-in didn't finish", detail: String(e).replace(/^Error:\s*/, "") })),
-            );
-          }}
-          className="ml-2 inline-flex h-7 items-center gap-1.5 rounded-full bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85 disabled:opacity-60"
-        >
-          {signIn === "waiting" ? <><Loader2 size={12} className="animate-spin" /> Waiting for you to sign in…</> : "Sign in to Jira web to like"}
-        </button>
-      )}
-    </div>
-  );
-}
