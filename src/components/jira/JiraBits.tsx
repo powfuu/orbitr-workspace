@@ -2,6 +2,12 @@ import { motion } from "framer-motion";
 import type { LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { cn } from "../../lib/cn";
+import type { JiraSprint } from "../../features/jira/jiraParse";
+
+const day = (d: string) => (d ? new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" }) : "?");
+/** "17 Nov – 1 Dec". */
+export const range = (x: JiraSprint) => `${day(x.start)} – ${day(x.end)}`;
+
 
 /** Status pill coloured by Jira's status category (to do / in progress / done). */
 export function StatusChip({ status, category }: { status: string; category: string }) {

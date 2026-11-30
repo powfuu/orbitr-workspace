@@ -1,32 +1,45 @@
-import { GitBranch } from "lucide-react";
+import { GitBranch, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
-import { openJira, search, useJira } from "../../features/jira/jira";
+import { loadBranchKeys, openJira, search, useJira } from "../../features/jira/jira";
 import type { JiraIssue } from "../../features/jira/jiraParse";
 import { useActiveTabs } from "../../stores/tabStore";
 import { SidebarHint, SidebarSection } from "../sidebar/SidebarSection";
 import { SidebarItem } from "../sidebar/SidebarItem";
 import { JiraIcon, JiraLogo } from "./JiraLogo";
 
-/** Sidebar: open Jira, and the issues behind your branches (feature/UAPM-185-…). */
+/** Sidebar: open Jira, and your tasks in the current sprint (a branch icon when you have a branch for it). */
 export function JiraSidebarSection() {
   const me = useJira((s) => s.me);
   const inboxAt = useJira((s) => s.inboxAt);
+  const branchKeys = useJira((s) => s.branchKeys);
   const g = useActiveTabs();
   const onJira = g.tabs.find((t) => t.id === g.activeTabId)?.target.type === "jira";
-  const [issues, setIssues] = useState<JiraIssue[]>([]);
+  const [issues, setIssues] = useState<JiraIssue[] | null>(null);
 
-  // Refreshed alongside the comments poll, so new branches show up without a restart.
+  // Refreshed alongside the comments poll.
   useEffect(() => {
-    if (me) void search("branches").then((r) => setIssues(r ?? []), () => undefined);
+    if (!me) return;
+    void loadBranchKeys().catch(() => undefined);
+    void search("mine", { sprint: "current" }).then((r) => setIssues(r ?? []), () => setIssues([]));
   }, [me, inboxAt]);
 
   return (
-    <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues.length}>
-      <SidebarItem icon={<JiraLogo size={14} />} label="Jira" meta={me ? undefined : "connect"} active={onJira} onClick={() => openJira()} />
-      {me && issues.length === 0 && <SidebarHint>Branches named like feature/UAPM-185-… show their issue here.</SidebarHint>}
-      {issues.map((i) => (
-        <SidebarItem key={i.key} icon={<GitBranch size={13} className="text-muted" />} label={i.summary} meta={i.key} tooltip={`${i.key} · ${i.status}`} onClick={() => openJira(i.key)} />
-      ))}
+    <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues?.length ?? 0}>
+      <SidebarItem icon={<JiraLogo size={14} />} label="Jira" meta={me ? issues?.[0]?.sprints[0]?.name : "connect"} active={onJira} onClick={() => openJira()} />
+      {me && issues?.length === 0 && <SidebarHint>Nothing assigned to you in the current sprint.</SidebarHint>}
+      {issues?.map((i) => {
+        const hasBranch = branchKeys.includes(i.key);
+        return (
+          <SidebarItem
+            key={i.key}
+            icon={hasBranch ? <GitBranch size={13} className="text-fg-2" /> : <Ticket size={13} className="text-muted" />}
+            label={i.summary}
+            meta={i.key}
+            tooltip={`${i.key} · ${i.status}${hasBranch ? "  ·  you have a branch for it" : ""}`}
+            onClick={() => openJira(i.key)}
+          />
+        );
+      })}
     </SidebarSection>
   );
 }

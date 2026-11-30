@@ -7,7 +7,7 @@ import type { JiraAttachment, JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
-import { EmptyState, StatusChip, smallButton } from "./JiraBits";
+import { EmptyState, StatusChip, range, smallButton } from "./JiraBits";
 import { FileRow, Lightbox, RichText, Thumb, isImage } from "./JiraMedia";
 
 const SHOWN_ATTACHMENTS = 4;
@@ -156,6 +156,15 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
             <Meta label="Priority" value={issue.priority} />
             <Meta label="Assignee" value={issue.assignee} />
             <Meta label="Reporter" value={issue.reporter} />
+            {issue.sprints[0] && (
+              <div className="col-span-full flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-3 text-[13px]">
+                <span className="text-[11px] text-faint">Sprint</span>
+                <span className="text-fg">{issue.sprints[0].name}</span>
+                <span className="text-muted">{range(issue.sprints[0])}</span>
+                {issue.sprints[0].state === "active" && <span className="rounded-full bg-success/15 px-2 py-px text-[11px] text-success">current</span>}
+                {issue.sprints.length > 1 && <span className="text-[12px] text-faint">· carried over from {issue.sprints.slice(1).map((x) => x.name).join(", ")}</span>}
+              </div>
+            )}
           </div>
 
           <Block icon={FileText} title="Description" action={issue.description && <CopyAction title="Copy description" run={() => navigator.clipboard.writeText(issue.description)} />}>

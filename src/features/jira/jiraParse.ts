@@ -15,6 +15,15 @@ export interface JiraAttachment {
   mimeType: string;
   size: number;
 }
+export interface JiraSprint {
+  id: number;
+  name: string;
+  state: "active" | "closed" | "future" | string;
+  /** YYYY-MM-DD, "" when unknown. */
+  start: string;
+  end: string;
+}
+
 export interface JiraIssue {
   key: string;
   summary: string;
@@ -30,6 +39,8 @@ export interface JiraIssue {
   description: string;
   comments: JiraComment[];
   attachments: JiraAttachment[];
+  /** Sprints the issue has been in, latest first. */
+  sprints: JiraSprint[];
 }
 
 const KEY_IN = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)(?!\d)/g;
@@ -158,7 +169,7 @@ function mentionsIn(doc: unknown): string[] {
 
 type Raw = { key: string; fields: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export function parseIssue(raw: Raw, site: string): JiraIssue {
+export function parseIssue(raw: Raw, site: string, sprintField?: string): JiraIssue {
   const f = raw.fields ?? {};
   return {
     key: raw.key,
@@ -181,6 +192,9 @@ export function parseIssue(raw: Raw, site: string): JiraIssue {
       created: c.created ?? "",
       body: adfToMarkdown(c.body),
     })),
+    sprints: ((sprintField && f[sprintField]) || [])
+      .map((x: Record<string, any>) => ({ id: Number(x.id), name: String(x.name ?? ""), state: String(x.state ?? ""), start: String(x.startDate ?? "").slice(0, 10), end: String(x.endDate ?? "").slice(0, 10) })) // eslint-disable-line @typescript-eslint/no-explicit-any
+      .sort((a: JiraSprint, b: JiraSprint) => b.start.localeCompare(a.start) || b.id - a.id),
     attachments: (f.attachment ?? []).map((a: Record<string, any>) => ({ id: String(a.id), filename: a.filename, mimeType: a.mimeType ?? "", size: a.size ?? 0 })), // eslint-disable-line @typescript-eslint/no-explicit-any
   };
 }
@@ -219,9 +233,14 @@ export type JiraView = "mine" | "branches" | "search";
 const quote = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 
 /** JQL for a filter; null when there's nothing to ask for. User text is always quoted. */
-export function buildJql({ view, keys = [], text = "", status }: { view: JiraView; keys?: string[]; text?: string; status?: string }): string | null {
+/** "current" (open sprints), "past", "future", one sprint by id, or "all". */
+export type SprintFilter = "current" | "past" | "future" | "all" | number;
+
+export function buildJql({ view, keys = [], text = "", status, sprint = "all" }: { view: JiraView; keys?: string[]; text?: string; status?: string; sprint?: SprintFilter }): string | null {
   const and: string[] = [];
-  if (view === "mine") and.push("assignee = currentUser()", "resolution = Unresolved");
+  // Past sprints and one chosen sprint include finished work; the rest show what's still open.
+  const openOnly = sprint !== "past" && typeof sprint !== "number";
+  if (view === "mine") and.push("assignee = currentUser()", ...(openOnly ? ["resolution = Unresolved"] : []));
   if (view === "branches") {
     const valid = keys.filter((k) => KEY_ONLY.test(k));
     if (!valid.length) return null;
@@ -233,6 +252,10 @@ export function buildJql({ view, keys = [], text = "", status }: { view: JiraVie
     if (KEY_ONLY.test(t)) return `key = ${t.toUpperCase()}`;
     and.push(`text ~ ${quote(t)}`);
   }
+  if (sprint === "current") and.push("sprint in openSprints()");
+  else if (sprint === "past") and.push("sprint in closedSprints()");
+  else if (sprint === "future") and.push("sprint in futureSprints()");
+  else if (typeof sprint === "number") and.push(`sprint = ${Math.trunc(sprint)}`);
   if (status) and.push(`status = ${quote(status)}`);
   return `${and.join(" AND ")} ORDER BY updated DESC`;
 }

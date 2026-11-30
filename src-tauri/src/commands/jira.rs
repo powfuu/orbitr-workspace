@@ -23,13 +23,13 @@ fn valid_key(k: &str) -> bool {
         && num.chars().all(|c| c.is_ascii_digit())
 }
 
-/// Read-only REST paths under /rest/api/3/: `myself`, `search/jql?…`, `issue/<KEY>[?…]`.
+/// Read-only REST paths under /rest/api/3/: `myself`, `field`, `search/jql?…`, `issue/<KEY>[?…]`.
 fn valid_path(path: &str) -> bool {
     let safe = !path.contains("..") && !path.contains('#') && !path.contains('@') && !path.contains("//") && path.chars().all(|c| c.is_ascii_graphic());
     if !safe {
         return false;
     }
-    if path == "myself" || path.starts_with("search/jql?") {
+    if path == "myself" || path == "field" || path.starts_with("search/jql?") {
         return true;
     }
     match path.strip_prefix("issue/") {
@@ -278,6 +278,7 @@ mod tests {
         assert_eq!(safe_name("../../etc/passwd"), "_.._etc_passwd");
         assert_eq!(safe_name("bug shot.png"), "bug_shot.png");
         assert!(valid_path("myself"));
+        assert!(valid_path("field"));
         assert!(valid_path("search/jql?jql=key%20%3D%20UAPM-185&fields=summary"));
         assert!(valid_path("issue/UAPM-185"));
         assert!(valid_path("issue/UAPM-185?fields=*all"));

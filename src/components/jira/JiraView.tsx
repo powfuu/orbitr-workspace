@@ -2,16 +2,30 @@ import { motion } from "framer-motion";
 import { AtSign, CheckCheck, CircleUser, GitBranch, Inbox, Loader2, LogOut, MessageSquare, RefreshCw, Search, SearchX, Ticket, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { disconnect, refreshInbox, search, stillConnected, useJira } from "../../features/jira/jira";
-import type { JiraIssue, JiraView as View } from "../../features/jira/jiraParse";
+import type { JiraIssue, JiraSprint, JiraView as View, SprintFilter } from "../../features/jira/jiraParse";
+import { Select } from "../ui/Select";
 import { isTauri } from "../../lib/platform";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
 import { JiraConnect } from "./JiraConnect";
 import { JiraIssueDetail } from "./JiraIssueDetail";
 import { JiraLogo } from "./JiraLogo";
-import { EmptyState, StatusChip, smallButton } from "./JiraBits";
+import { EmptyState, StatusChip, range, smallButton } from "./JiraBits";
 
 type Tab = "inbox" | View;
+
+const SPRINTS: { id: SprintFilter; label: string }[] = [
+  { id: "current", label: "Current sprint" },
+  { id: "future", label: "Upcoming" },
+  { id: "past", label: "Past" },
+  { id: "all", label: "All" },
+];
+
+const daysLeft = (x: JiraSprint) => {
+  if (!x.end) return null;
+  const n = Math.ceil((Date.parse(`${x.end}T23:59:59`) - Date.now()) / 86_400_000);
+  return n < 0 ? "ended" : n === 0 ? "ends today" : `${n} day${n === 1 ? "" : "s"} left`;
+};
 const TABS: { id: Tab; label: string; icon: typeof Inbox }[] = [
   { id: "inbox", label: "Recent comments", icon: MessageSquare },
   { id: "mine", label: "Assigned to me", icon: CircleUser },
@@ -41,6 +55,9 @@ function Connected() {
   const [text, setText] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
+  const [sprint, setSprint] = useState<SprintFilter>("current");
+  // Past sprints seen so far (to pick one), newest first.
+  const [pastSprints, setPastSprints] = useState<JiraSprint[]>([]);
   const [issues, setIssues] = useState<JiraIssue[] | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -59,14 +76,21 @@ function Connected() {
     let live = true;
     setLoading(true);
     setError(null);
-    search(tab, { text: query })
+    search(tab, { text: query, sprint: tab === "search" ? "all" : sprint })
       .then((r) => live && setIssues(r), (e) => live && (setError(String(e)), setIssues(undefined)))
       .finally(() => live && setLoading(false));
     return () => {
       live = false;
     };
-  }, [tab, query, nonce]);
-  useEffect(() => setStatus(""), [tab]);
+  }, [tab, query, nonce, sprint]);
+  useEffect(() => setStatus(""), [tab, sprint]);
+  useEffect(() => {
+    if (sprint !== "past" || !issues) return;
+    const byId = new Map(issues.flatMap((i) => i.sprints).filter((x) => x.state === "closed").map((x) => [x.id, x]));
+    setPastSprints([...byId.values()].sort((a, b) => b.start.localeCompare(a.start)));
+  }, [issues, sprint]);
+  // The open sprint the listed issues are in (for its name and dates).
+  const current = useMemo(() => (issues ?? []).flatMap((i) => i.sprints).find((x) => x.state === "active"), [issues]);
 
   const statuses = useMemo(() => [...new Set((issues ?? []).map((i) => i.status))].sort(), [issues]);
   const shown = (issues ?? []).filter((i) => !status || i.status === status);
@@ -111,6 +135,32 @@ function Connected() {
             </div>
           </form>
         )}
+        {tab !== "inbox" && tab !== "search" && (
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <div className="flex rounded-lg bg-bg p-0.5 ring-1 ring-line-soft">
+              {SPRINTS.map((o) => (
+                <button key={o.id} onClick={() => setSprint(o.id)} className={cn("h-7 rounded-md px-3 text-[12px] transition-colors", (o.id === "past" ? sprint === "past" || typeof sprint === "number" : sprint === o.id) ? "bg-surface-2 font-medium text-fg" : "text-muted hover:text-fg")}>
+                  {o.label}
+                </button>
+              ))}
+            </div>
+            {(sprint === "past" || typeof sprint === "number") && pastSprints.length > 0 && (
+              <Select
+                ariaLabel="Sprint"
+                className="w-64"
+                value={String(sprint)}
+                onChange={(v) => setSprint(v === "past" ? "past" : Number(v))}
+                options={[{ value: "past", label: "All past sprints" }, ...pastSprints.map((x) => ({ value: String(x.id), label: x.name, hint: range(x) }))]}
+              />
+            )}
+            {sprint === "current" && current && (
+              <span className="text-[12px] text-muted">
+                <span className="font-medium text-fg-2">{current.name}</span> · {range(current)}
+                {daysLeft(current) !== null && <span className="text-faint"> · {daysLeft(current)}</span>}
+              </span>
+            )}
+          </div>
+        )}
         {tab !== "inbox" && statuses.length > 1 && (
           <div className="mt-4 flex flex-wrap gap-1.5">
             {["", ...statuses].map((s) => (
@@ -143,7 +193,7 @@ function Connected() {
             )
           ) : shown.length === 0 ? (
             tab === "mine" ? (
-              <EmptyState icon={CheckCheck} title="Nothing assigned to you">No open issues have your name on them.</EmptyState>
+              <EmptyState icon={CheckCheck} title={sprint === "current" ? "Nothing for you in this sprint" : sprint === "future" ? "Nothing planned for you yet" : "Nothing assigned to you"}>{sprint === "current" ? "No issues assigned to you in the open sprint. Try Upcoming or All." : "Try another sprint filter."}</EmptyState>
             ) : (
               <EmptyState icon={SearchX} title="No issues found">{tab === "branches" ? "The keys in your branches don't match issues you can see." : "Try other words or the exact key."}</EmptyState>
             )
@@ -173,7 +223,10 @@ function IssueRow({ issue, onOpen }: { issue: JiraIssue; onOpen: () => void }) {
       </div>
       <div className="mt-1.5 font-prose text-[14.5px] font-medium leading-snug text-fg">{issue.summary}</div>
       <div className="mt-2 flex justify-between text-[12px] text-muted">
-        <span className="truncate">{issue.assignee}</span>
+        <span className="truncate">
+          {issue.assignee}
+          {issue.sprints[0] && <span className="text-faint"> · {issue.sprints[0].name}</span>}
+        </span>
         <span className="shrink-0 text-faint">{issue.updated ? timeAgo(Date.parse(issue.updated)) : ""}</span>
       </div>
     </button>

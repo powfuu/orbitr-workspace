@@ -147,3 +147,23 @@ test("agent Markdown also renders as HTML with images for rich paste", () => {
   assert.ok(html.includes('<img alt="shot.png" src="file:///c/jira/A-1/1-shot.png"'));
   assert.ok(html.includes("<strong>bold</strong> <code>code</code>"));
 });
+
+// jira-integration-AC-7
+test("filters by sprint: current, past, upcoming, one sprint, all", () => {
+  assert.equal(buildJql({ view: "mine", sprint: "current" }), "assignee = currentUser() AND resolution = Unresolved AND sprint in openSprints() ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "past" }), "assignee = currentUser() AND sprint in closedSprints() ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "future" }), "assignee = currentUser() AND resolution = Unresolved AND sprint in futureSprints() ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: 42 }), "assignee = currentUser() AND sprint = 42 ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "all" }), "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC");
+});
+
+// jira-integration-AC-7
+test("reads the issue's sprints (latest first) from the sprint field", () => {
+  const issue = parseIssue({ key: "A-1", fields: { summary: "S", customfield_10020: [
+    { id: 41, name: "Sprint 41", state: "closed", startDate: "2026-11-03T09:00:00.000Z", endDate: "2026-11-17T09:00:00.000Z" },
+    { id: 42, name: "Sprint 42", state: "active", startDate: "2026-11-17T09:00:00.000Z", endDate: "2026-12-01T09:00:00.000Z" },
+  ] } }, "x.atlassian.net", "customfield_10020");
+  assert.deepEqual(issue.sprints.map((s) => [s.id, s.name, s.state]), [[42, "Sprint 42", "active"], [41, "Sprint 41", "closed"]]);
+  assert.equal(issue.sprints[0]!.start, "2026-11-17");
+  assert.equal(issue.sprints[0]!.end, "2026-12-01");
+});

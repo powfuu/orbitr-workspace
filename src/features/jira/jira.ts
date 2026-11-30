@@ -5,7 +5,7 @@ import { persistOptions } from "../../stores/persist";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
 import { isTauri } from "../../lib/platform";
-import { buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
+import { buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView, type SprintFilter } from "./jiraParse";
 
 /** Read-only Jira Cloud: connection (token in the Keychain), searches, issues and an inbox. */
 
@@ -72,16 +72,28 @@ export async function disconnect() {
 /** Whether a token for the saved site/email is still in the Keychain. */
 export const stillConnected = () => (useJira.getState().me ? invoke<boolean>("jira_connected", creds()) : Promise.resolve(false));
 
-export async function search(view: JiraView, opts: { text?: string; status?: string } = {}): Promise<JiraIssue[] | null> {
+let sprintFieldId: Promise<string> | null = null;
+/** The site's Sprint custom field id (customfield_10020 on most sites), "" when there's no Jira Software. */
+function sprintField() {
+  sprintFieldId ??= get<{ id: string; schema?: { custom?: string } }[]>("field")
+    .then((fs) => fs.find((f) => f.schema?.custom === "com.pyxis.greenhopper.jira:gh-sprint")?.id ?? "")
+    .catch(() => ((sprintFieldId = null), ""));
+  return sprintFieldId;
+}
+
+export async function search(view: JiraView, opts: { text?: string; status?: string; sprint?: SprintFilter } = {}): Promise<JiraIssue[] | null> {
   const keys = view === "branches" ? await loadBranchKeys() : [];
-  const jql = buildJql({ view, keys, ...opts });
+  const sf = await sprintField();
+  // Without Jira Software there are no sprints: ignore the sprint filter rather than fail.
+  const jql = buildJql({ view, keys, ...opts, sprint: sf ? opts.sprint : "all" });
   if (!jql) return null;
-  const res = await get<{ issues: { key: string; fields: Record<string, unknown> }[] }>(`search/jql?jql=${encodeURIComponent(jql)}&fields=${LIST_FIELDS}&maxResults=50`);
-  return res.issues.map((r) => parseIssue(r, useJira.getState().site));
+  const res = await get<{ issues: { key: string; fields: Record<string, unknown> }[] }>(`search/jql?jql=${encodeURIComponent(jql)}&fields=${LIST_FIELDS}${sf ? `,${sf}` : ""}&maxResults=100`);
+  return res.issues.map((r) => parseIssue(r, useJira.getState().site, sf));
 }
 
 export async function loadIssue(key: string): Promise<JiraIssue> {
-  return parseIssue(await get(`issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}`), useJira.getState().site);
+  const sf = await sprintField();
+  return parseIssue(await get(`issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}${sf ? `,${sf}` : ""}`), useJira.getState().site, sf);
 }
 
 const images = new Map<string, Promise<string>>();
