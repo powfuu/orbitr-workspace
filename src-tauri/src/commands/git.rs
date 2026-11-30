@@ -26,6 +26,11 @@ pub async fn git_stage(repo: String, files: Vec<String>) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn git_discard(repo: String, restore: Vec<String>, remove: Vec<String>, clean: Vec<String>) -> Result<(), String> {
+    run(move || git::discard(&repo, &restore, &remove, &clean)).await
+}
+
+#[tauri::command]
 pub async fn git_unstage(repo: String, files: Vec<String>) -> Result<(), String> {
     run(move || git::unstage(&repo, &files)).await
 }

@@ -29,3 +29,11 @@ createRoot(document.getElementById("root")!).render(
     <App />
   </StrictMode>,
 );
+
+// No WebView "Reload / Inspect" menu on right-click. Text fields and selectable text keep it
+// (cut / copy / paste); our own menus call preventDefault themselves.
+window.addEventListener("contextmenu", (e) => {
+  const t = e.target as HTMLElement | null;
+  if (t?.closest("input, textarea, [contenteditable=true], .selectable") && !e.defaultPrevented) return;
+  e.preventDefault();
+});

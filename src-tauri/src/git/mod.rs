@@ -111,6 +111,23 @@ pub fn unstage(repo: &str, files: &[String]) -> Result<(), String> {
     git(repo, &args).map(|_| ())
 }
 
+/// Throws away local changes: `restore` back to HEAD (staged + working tree), `remove` files
+/// that were added but never committed, `clean` untracked files.
+pub fn discard(repo: &str, restore: &[String], remove: &[String], clean: &[String]) -> Result<(), String> {
+    let with = |base: &[&'static str], files: &[String]| -> Result<(), String> {
+        if files.is_empty() {
+            return Ok(());
+        }
+        let mut args: Vec<&str> = base.to_vec();
+        args.push("--");
+        args.extend(files.iter().map(String::as_str));
+        git(repo, &args).map(|_| ())
+    };
+    with(&["restore", "--source=HEAD", "--staged", "--worktree"], restore)?;
+    with(&["rm", "-f", "-q"], remove)?;
+    with(&["clean", "-f", "-q"], clean)
+}
+
 pub fn commit(repo: &str, message: &str) -> Result<(), String> {
     if message.trim().is_empty() {
         return Err("commit message is empty".into());

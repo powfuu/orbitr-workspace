@@ -1,5 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowDown, ArrowUp, Check, Columns2, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw } from "lucide-react";
+import { ArrowDown, ArrowUp, Check, Columns2, Copy, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw, Undo2 } from "lucide-react";
+import { ContextMenu } from "../ui/ContextMenu";
+import { confirmDialog } from "../ui/ConfirmDialog";
 import { openInEditor, openVimDiff, projectIdForPath } from "../../features/editors/openInEditor";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
@@ -36,6 +38,9 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
   const status = useGit((g) => g.byPath[path]);
   const refresh = useGit((g) => g.refresh);
   const [selected, setSelected] = useState<Selected | null>(null);
+  // Multi-selection for stage / discard: keys are "<staged>:<path>". Anchor for shift-click ranges.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const anchor = useRef<string | null>(null);
   const [diff, setDiff] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState<null | "commit" | "push" | "pull">(null);
@@ -114,50 +119,111 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
     }, "Committed");
   };
 
-  const section = (title: string, files: FileChange[], isStaged: boolean) =>
-    files.length > 0 && (
+  const keyOf = (f: FileChange, isStaged: boolean) => `${isStaged}:${f.path}`;
+
+  /** Discard local changes to these files, after confirming (it can't be undone). */
+  const discard = async (files: FileChange[], isStaged: boolean) => {
+    if (!files.length) return;
+    const what = files.length === 1 ? files[0]!.path : `${files.length} files`;
+    const ok = await confirmDialog({
+      title: "Discard changes",
+      message: `Discard all changes to ${what}? This can't be undone.` + (files.some((f) => f.untracked) ? "\nNew (untracked) files will be deleted." : ""),
+      okLabel: "Discard",
+    });
+    if (!ok) return;
+    const newInIndex = (f: FileChange) => isStaged && f.index === "A";
+    await run(() =>
+      gitService.discard(
+        path,
+        files.filter((f) => !f.untracked && !newInIndex(f)).map((f) => f.path),
+        files.filter(newInIndex).map((f) => f.path),
+        files.filter((f) => f.untracked).map((f) => f.path),
+      ),
+    );
+    setPicked(new Set());
+    setSelected(null);
+  };
+
+  const section = (title: string, files: FileChange[], isStaged: boolean) => {
+    if (!files.length) return false;
+    const toggleStage = (list: FileChange[]) => void run(() => (isStaged ? gitService.unstage : gitService.stage)(path, list.map((f) => f.path)));
+    const pickedHere = files.filter((f) => picked.has(keyOf(f, isStaged)));
+    const click = (e: React.MouseEvent, f: FileChange, i: number) => {
+      const k = keyOf(f, isStaged);
+      if (e.shiftKey && anchor.current) {
+        const from = files.findIndex((x) => keyOf(x, isStaged) === anchor.current);
+        if (from >= 0) {
+          const [a, b] = from < i ? [from, i] : [i, from];
+          setPicked(new Set(files.slice(a, b + 1).map((x) => keyOf(x, isStaged))));
+          return;
+        }
+      }
+      if (e.metaKey || e.ctrlKey) {
+        setPicked((p) => {
+          const n = new Set(p);
+          if (n.has(k)) n.delete(k);
+          else n.add(k);
+          return n;
+        });
+      } else {
+        setPicked(new Set([k]));
+        setSelected({ path: f.path, staged: isStaged, untracked: f.untracked });
+      }
+      anchor.current = k;
+    };
+    return (
       <div>
         <div className="group flex h-7 items-center gap-2 px-3 term-heading">
           {title} <span className="font-mono normal-case tracking-normal">{files.length}</span>
-          <span className="ml-auto opacity-0 group-hover:opacity-100">
-            <IconButton
-              icon={isStaged ? Minus : Plus}
-              size="sm"
-              label={isStaged ? "Unstage all" : "Stage all"}
-              onClick={() => void run(() => (isStaged ? gitService.unstage : gitService.stage)(path, files.map((f) => f.path)))}
-            />
+          {pickedHere.length > 1 && <span className="rounded-sm bg-fg px-1.5 font-mono text-[10px] normal-case tracking-normal text-bg">{pickedHere.length} selected</span>}
+          <span className="ml-auto flex items-center gap-1 normal-case tracking-normal opacity-0 transition-opacity group-hover:opacity-100">
+            {title !== "Conflicts" && (
+              <button onClick={() => void discard(files, isStaged)} title={`Discard every change in ${title.toLowerCase()}`} className="flex h-5 items-center gap-1 rounded px-1.5 font-mono text-[10.5px] text-muted hover:bg-error/10 hover:text-error">
+                <Undo2 size={11} /> discard all
+              </button>
+            )}
+            <IconButton icon={isStaged ? Minus : Plus} size="sm" label={isStaged ? "Unstage all" : "Stage all"} onClick={() => toggleStage(files)} />
           </span>
         </div>
-        {files.map((f) => {
+        {files.map((f, i) => {
           const l = letter(f, isStaged);
-          const sel = selected?.path === f.path && selected.staged === isStaged;
+          const k = keyOf(f, isStaged);
+          const sel = picked.has(k) || (selected?.path === f.path && selected.staged === isStaged);
           const name = f.path.split("/").pop();
           const dir = f.path.slice(0, f.path.length - (name?.length ?? 0));
+          // Acting on a picked row acts on the whole selection; otherwise just on this file.
+          const targets = () => (picked.has(k) && pickedHere.length > 1 ? pickedHere : [f]);
+          const n = picked.has(k) && pickedHere.length > 1 ? ` ${pickedHere.length} files` : "";
           return (
+            <ContextMenu
+              key={k}
+              items={[
+                { label: `${isStaged ? "Unstage" : "Stage"}${n}`, icon: isStaged ? Minus : Plus, onSelect: () => toggleStage(targets()) },
+                ...(!f.conflicted ? [{ label: `Discard changes${n}…`, icon: Undo2, danger: true, onSelect: () => void discard(targets(), isStaged) }] : []),
+                { label: "Open in Vim", icon: FileCode2, onSelect: () => void openInEditor({ projectId: projectIdForPath(path), file: f.path }) },
+                { label: "Copy path", icon: Copy, onSelect: () => void navigator.clipboard.writeText(f.path) },
+              ]}
+            >
             <div
-              key={`${isStaged}-${f.path}`}
-              onClick={() => setSelected({ path: f.path, staged: isStaged, untracked: f.untracked })}
-              className={cn("group flex h-7 cursor-default items-center gap-2 px-3 text-[12px]", f.conflicted ? (sel ? "bg-error/20 text-fg" : "bg-error/[0.07] text-fg hover:bg-error/15") : sel ? "bg-surface text-fg" : "text-fg-2 hover:bg-surface/60")}
+              onClick={(e) => click(e, f, i)}
+              onContextMenu={() => !picked.has(k) && setPicked(new Set([k]))}
+              className={cn("group flex h-7 cursor-default select-none items-center gap-2 px-3 text-[12px]", f.conflicted ? (sel ? "bg-error/20 text-fg" : "bg-error/[0.07] text-fg hover:bg-error/15") : sel ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface/60")}
             >
               <span className={cn("w-3 text-center font-mono text-[11px] font-semibold", tone[l] ?? "text-muted")}>{l}</span>
               <span className="truncate">{name}</span>
               <span className="min-w-0 flex-1 truncate font-mono text-[10.5px] text-faint">{dir}</span>
-              <span className="opacity-0 group-hover:opacity-100">
+              <span className="flex opacity-0 group-hover:opacity-100">
+                {!f.conflicted && <IconButton icon={Undo2} size="sm" label="Discard changes" onClick={() => void discard([f], isStaged)} />}
                 <IconButton icon={FileCode2} size="sm" label="Open in Vim" onClick={() => void openInEditor({ projectId: projectIdForPath(path), file: f.path })} />
-              </span>
-              <span className="opacity-0 group-hover:opacity-100">
-                <IconButton
-                  icon={isStaged ? Minus : Plus}
-                  size="sm"
-                  label={isStaged ? "Unstage" : "Stage"}
-                  onClick={() => void run(() => (isStaged ? gitService.unstage : gitService.stage)(path, [f.path]))}
-                />
+                <IconButton icon={isStaged ? Minus : Plus} size="sm" label={isStaged ? "Unstage" : "Stage"} onClick={() => toggleStage([f])} />
               </span>
             </div>
+            </ContextMenu>
           );
         })}
       </div>
     );
+  };
 
   return (
     <div className={cn("flex flex-col", full ? "h-full min-h-0" : "-m-4")}>

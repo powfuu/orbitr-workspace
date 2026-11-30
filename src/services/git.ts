@@ -63,6 +63,7 @@ export const gitService = {
   log: (repo: string, limit = 20) => invoke<Commit[]>("git_log", { repo, limit }),
   diff: (repo: string, file: string, staged: boolean, untracked: boolean) => invoke<string>("git_diff", { repo, file, staged, untracked }),
   stage: (repo: string, files: string[]) => invoke<void>("git_stage", { repo, files }),
+  discard: (repo: string, restore: string[], remove: string[], clean: string[]) => invoke<void>("git_discard", { repo, restore, remove, clean }),
   unstage: (repo: string, files: string[]) => invoke<void>("git_unstage", { repo, files }),
   commit: (repo: string, message: string) => invoke<void>("git_commit", { repo, message }),
   push: (repo: string) => invoke<string>("git_push", { repo }),
