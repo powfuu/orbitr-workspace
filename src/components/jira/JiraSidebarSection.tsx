@@ -1,11 +1,11 @@
-import { GitBranch, Ticket } from "lucide-react";
+import { GitBranch, LayoutList, Ticket } from "lucide-react";
 import { useEffect, useState } from "react";
 import { loadBranchKeys, openJira, search, useJira } from "../../features/jira/jira";
 import type { JiraIssue } from "../../features/jira/jiraParse";
 import { useActiveTabs } from "../../stores/tabStore";
 import { SidebarHint, SidebarSection } from "../sidebar/SidebarSection";
 import { SidebarItem } from "../sidebar/SidebarItem";
-import { JiraIcon, JiraLogo } from "./JiraLogo";
+import { JiraIcon } from "./JiraLogo";
 
 /** Sidebar: open Jira, and your tasks in the current sprint (a branch icon when you have a branch for it). */
 export function JiraSidebarSection() {
@@ -25,7 +25,7 @@ export function JiraSidebarSection() {
 
   return (
     <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues?.length ?? 0}>
-      <SidebarItem icon={<JiraLogo size={14} />} label="Jira" meta={me ? issues?.[0]?.sprints[0]?.name : "connect"} active={onJira} onClick={() => openJira()} />
+      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "All issues" : "Connect Jira"} meta={me ? issues?.[0]?.sprints[0]?.name : undefined} active={onJira} onClick={() => openJira()} />
       {me && issues?.length === 0 && <SidebarHint>Nothing assigned to you in the current sprint.</SidebarHint>}
       {issues?.map((i) => {
         const hasBranch = branchKeys.includes(i.key);

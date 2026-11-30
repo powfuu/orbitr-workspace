@@ -101,10 +101,10 @@ test("builds agent-ready Markdown for an issue", () => {
 
 // jira-integration-AC-5
 test("builds JQL per filter and escapes user text", () => {
-  assert.equal(buildJql({ view: "mine" }), "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine" }), "assignee = currentUser() ORDER BY updated DESC");
   assert.equal(buildJql({ view: "branches", keys: ["UAPM-185", "UAAPT-1"] }), "key in (UAPM-185, UAAPT-1) ORDER BY updated DESC");
   assert.equal(buildJql({ view: "branches", keys: [] }), null);
-  assert.equal(buildJql({ view: "mine", status: "In Progress" }), 'assignee = currentUser() AND resolution = Unresolved AND status = "In Progress" ORDER BY updated DESC');
+  assert.equal(buildJql({ view: "mine", status: "In Progress" }), 'assignee = currentUser() AND status = "In Progress" ORDER BY updated DESC');
   assert.equal(buildJql({ view: "search", text: "UAPM-185" }), "key = UAPM-185");
   assert.equal(buildJql({ view: "search", text: 'say "hi" \\ there' }), 'text ~ "say \\"hi\\" \\\\ there" ORDER BY updated DESC');
   assert.equal(buildJql({ view: "search", text: "  " }), null);
@@ -144,17 +144,17 @@ test("agent Markdown also renders as HTML with images for rich paste", () => {
   assert.ok(html.includes("<h1>A-1: T &amp; &lt;x&gt;</h1>"));
   assert.ok(html.includes("<ul><li>one</li><li>two</li></ul>"));
   assert.ok(html.includes("<pre><code>const a = 1 &lt; 2;</code></pre>"));
-  assert.ok(html.includes('<img alt="shot.png" src="file:///c/jira/A-1/1-shot.png"'));
+  assert.ok(html.includes('<p><strong>[shot.png]</strong></p><img alt="shot.png" src="file:///c/jira/A-1/1-shot.png"'));
   assert.ok(html.includes("<strong>bold</strong> <code>code</code>"));
 });
 
 // jira-integration-AC-7
 test("filters by sprint: current, past, upcoming, one sprint, all", () => {
-  assert.equal(buildJql({ view: "mine", sprint: "current" }), "assignee = currentUser() AND resolution = Unresolved AND sprint in openSprints() ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "current" }), "assignee = currentUser() AND sprint in openSprints() ORDER BY updated DESC");
   assert.equal(buildJql({ view: "mine", sprint: "past" }), "assignee = currentUser() AND sprint in closedSprints() ORDER BY updated DESC");
-  assert.equal(buildJql({ view: "mine", sprint: "future" }), "assignee = currentUser() AND resolution = Unresolved AND sprint in futureSprints() ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "future" }), "assignee = currentUser() AND sprint in futureSprints() ORDER BY updated DESC");
   assert.equal(buildJql({ view: "mine", sprint: 42 }), "assignee = currentUser() AND sprint = 42 ORDER BY updated DESC");
-  assert.equal(buildJql({ view: "mine", sprint: "all" }), "assignee = currentUser() AND resolution = Unresolved ORDER BY updated DESC");
+  assert.equal(buildJql({ view: "mine", sprint: "all" }), "assignee = currentUser() ORDER BY updated DESC");
 });
 
 // jira-integration-AC-7

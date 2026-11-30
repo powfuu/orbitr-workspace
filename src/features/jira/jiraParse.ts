@@ -238,9 +238,8 @@ export type SprintFilter = "current" | "past" | "future" | "all" | number;
 
 export function buildJql({ view, keys = [], text = "", status, sprint = "all" }: { view: JiraView; keys?: string[]; text?: string; status?: string; sprint?: SprintFilter }): string | null {
   const and: string[] = [];
-  // Past sprints and one chosen sprint include finished work; the rest show what's still open.
-  const openOnly = sprint !== "past" && typeof sprint !== "number";
-  if (view === "mine") and.push("assignee = currentUser()", ...(openOnly ? ["resolution = Unresolved"] : []));
+  // Every status (QA, Ready to deploy, Done…): the sprint filter decides how far back to look.
+  if (view === "mine") and.push("assignee = currentUser()");
   if (view === "branches") {
     const valid = keys.filter((k) => KEY_ONLY.test(k));
     if (!valid.length) return null;
@@ -306,7 +305,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 
 function inlineHtml(s: string) {
   return esc(s)
-    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => `<img alt="${alt}" src="${src.startsWith("/") ? `file://${src}` : src}" style="max-width:100%">`)
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => `<p><strong>[${alt}]</strong></p><img alt="${alt}" src="${src.startsWith("/") ? `file://${src}` : src}" style="max-width:100%">`)
     .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>')
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
