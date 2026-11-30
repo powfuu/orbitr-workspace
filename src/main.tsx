@@ -21,6 +21,9 @@ import "./styles/index.css";
 // Load persisted state before the first render so the UI never flashes defaults.
 await Promise.all([useLayout, useWorkspaces, useTabs, useHistory, useSessions, useSettings, useEventLog, useSnippets, useFolders, useJira].map((s) => s.persist.rehydrate()));
 initTheme();
+// Tabs saved by an older version can point at things that no longer exist (removed integrations).
+const TAB_TYPES = new Set(["home", "workspace", "project", "agent", "settings", "integrations", "news", "git", "jira"]);
+useTabs.getState().closeWhere((t) => !TAB_TYPES.has(t.type));
 window.addEventListener("beforeunload", () => void flushPendingWrites());
 void initFonts(useSettings.getState().terminalFont);
 void restoreSessions();

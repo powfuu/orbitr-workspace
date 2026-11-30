@@ -34,5 +34,8 @@ export function describeTab(target: TabTarget, { workspaces, projects, agents }:
       return { title: "Jira", icon: JiraIcon };
     case "git":
       return { title: `Git · ${projects[target.id]?.name ?? "project"}`, icon: GitBranch };
+    default:
+      // A tab type from an older version (e.g. a removed integration).
+      return { title: "Closed", icon: LayoutDashboard };
   }
 }
