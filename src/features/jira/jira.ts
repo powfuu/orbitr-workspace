@@ -6,7 +6,7 @@ import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
 import { notify } from "../../services/notify";
 import { isTauri } from "../../lib/platform";
-import { buildJql, issueKeysFromBranches, issueToMarkdown, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
+import { buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
 
 /** Read-only Jira Cloud: connection (token in the Keychain), searches, issues and an inbox. */
 
@@ -163,6 +163,8 @@ export async function copyImage(key: string, a: JiraAttachment) {
 export async function copyForAgent(issue: JiraIssue) {
   const files: Record<string, string> = {};
   await Promise.allSettled(issue.attachments.map(async (a) => (files[a.filename] = await attachmentFile(issue.key, a))));
-  await navigator.clipboard.writeText(issueToMarkdown(issue, files));
+  const md = issueToMarkdown(issue, files);
+  // Text for agents/terminals + HTML with the images for rich apps (Notes, Slack, Word…).
+  await invoke("jira_copy_rich", { markdown: md, html: markdownToHtml(md) });
   return Object.keys(files).length;
 }

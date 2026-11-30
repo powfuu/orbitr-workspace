@@ -276,3 +276,41 @@ export function notificationsFrom(issues: JiraIssue[], meId: string, since: numb
   }
   return out.sort((a, b) => Date.parse(b.created) - Date.parse(a.created));
 }
+
+// ---- Rich paste ----
+
+const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+function inlineHtml(s: string) {
+  return esc(s)
+    .replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, src) => `<img alt="${alt}" src="${src.startsWith("/") ? `file://${src}` : src}" style="max-width:100%">`)
+    .replace(/\[([^\]]+)\]\((https?:[^)]+)\)/g, '<a href="$2">$1</a>')
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|\s)_([^_]+)_(?=\s|$)/g, "$1<em>$2</em>")
+    .replace(/(^|\s)(https?:\/\/\S+)/g, '$1<a href="$2">$2</a>');
+}
+
+/** The agent Markdown as simple HTML (headings, lists, code, images) so rich apps paste it with images. */
+export function markdownToHtml(md: string): string {
+  const out: string[] = [];
+  const lines = md.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i]!;
+    if (l.startsWith("```")) {
+      const code: string[] = [];
+      while (++i < lines.length && !lines[i]!.startsWith("```")) code.push(lines[i]!);
+      out.push(`<pre><code>${esc(code.join("\n"))}</code></pre>`);
+    } else if (/^#{1,6} /.test(l)) {
+      const n = l.indexOf(" ");
+      out.push(`<h${n}>${inlineHtml(l.slice(n + 1))}</h${n}>`);
+    } else if (/^(- |\d+\. )/.test(l)) {
+      const ordered = /^\d/.test(l);
+      const items: string[] = [];
+      for (; i < lines.length && /^(- |\d+\. )/.test(lines[i]!); i++) items.push(`<li>${inlineHtml(lines[i]!.replace(/^(- |\d+\. )/, ""))}</li>`);
+      i--;
+      out.push(ordered ? `<ol>${items.join("")}</ol>` : `<ul>${items.join("")}</ul>`);
+    } else if (l.trim()) out.push(`<p>${inlineHtml(l)}</p>`);
+  }
+  return out.join("\n");
+}

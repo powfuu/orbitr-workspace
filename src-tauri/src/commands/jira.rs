@@ -205,6 +205,63 @@ end run"#;
     }
 }
 
+/// Inlines `src="file://…"` images that live in the Jira cache as data: URLs (others are dropped).
+fn inline_images(html: &str, root: &std::path::Path) -> String {
+    let mut out = String::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(i) = rest.find("src=\"file://") {
+        out.push_str(&rest[..i]);
+        let after = &rest[i + 12..];
+        let Some(end) = after.find('"') else { break };
+        let path = &after[..end];
+        let data = std::path::Path::new(path)
+            .canonicalize()
+            .ok()
+            .filter(|p| p.starts_with(root))
+            .and_then(|p| std::fs::read(&p).ok().map(|b| (p, b)))
+            .map(|(p, b)| {
+                let ext = p.extension().and_then(|e| e.to_str()).unwrap_or("png").to_ascii_lowercase();
+                let mime = match ext.as_str() { "jpg" | "jpeg" => "image/jpeg", "gif" => "image/gif", "webp" => "image/webp", _ => "image/png" };
+                format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(b))
+            })
+            .unwrap_or_default();
+        out.push_str(&format!("src=\"{data}\""));
+        rest = &after[end + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Copies plain text (Markdown, for agents/terminals) and HTML with embedded images (for rich apps)
+/// as one clipboard entry, so each app pastes the version it understands.
+#[tauri::command]
+pub async fn jira_copy_rich(app: tauri::AppHandle, markdown: String, html: String) -> Result<(), String> {
+    let root = cache_dir(&app)?;
+    std::fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let root = root.canonicalize().map_err(|e| e.to_string())?;
+    let html = format!("<meta charset=\"utf-8\">{}", inline_images(&html, &root));
+    let (md_file, html_file) = (root.join(".clip.md"), root.join(".clip.html"));
+    std::fs::write(&md_file, markdown).map_err(|e| e.to_string())?;
+    std::fs::write(&html_file, html).map_err(|e| e.to_string())?;
+    const SCRIPT: &str = r#"use framework "AppKit"
+on run argv
+  set md to current application's NSString's stringWithContentsOfFile:(item 1 of argv) encoding:4 |error|:(missing value)
+  set ht to current application's NSString's stringWithContentsOfFile:(item 2 of argv) encoding:4 |error|:(missing value)
+  set pb to current application's NSPasteboard's generalPasteboard()
+  pb's clearContents()
+  pb's setString:ht forType:"public.html"
+  pb's setString:md forType:"public.utf8-plain-text"
+end run"#;
+    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", SCRIPT]).arg(&md_file).arg(&html_file).output().map_err(|e| e.to_string())?;
+    let _ = std::fs::remove_file(&md_file);
+    let _ = std::fs::remove_file(&html_file);
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +274,7 @@ mod tests {
         for bad in ["evil.com", "acme.atlassian.net.evil.com", ".atlassian.net", "ACME.atlassian.net", "a/b.atlassian.net", "-x.atlassian.net"] {
             assert!(!valid_site(bad), "{bad}");
         }
+        assert_eq!(inline_images(r#"<img src="file:///etc/passwd">"#, std::path::Path::new("/nonexistent-root")), r#"<img src="">"#);
         assert_eq!(safe_name("../../etc/passwd"), "_.._etc_passwd");
         assert_eq!(safe_name("bug shot.png"), "bug_shot.png");
         assert!(valid_path("myself"));

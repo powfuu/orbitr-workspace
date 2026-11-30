@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { test } from "node:test";
-import { adfToMarkdown, buildJql, issueKeysFromBranches, issueToMarkdown, notificationsFrom, parseIssue } from "./jiraParse.ts";
+import { adfToMarkdown, buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue } from "./jiraParse.ts";
 
 // jira-integration-AC-1
 test("extracts issue keys from branch names", () => {
@@ -136,4 +136,14 @@ test("agent Markdown points images at local files the agent can open", () => {
   const md = issueToMarkdown(issue, { "bug.png": "/cache/jira/UAPM-185/10-bug.png" });
   assert.ok(md.includes("![bug.png](/cache/jira/UAPM-185/10-bug.png)"));
   assert.ok(md.includes("- bug.png: /cache/jira/UAPM-185/10-bug.png"));
+});
+
+// jira-integration-AC-3
+test("agent Markdown also renders as HTML with images for rich paste", () => {
+  const html = markdownToHtml("# A-1: T & <x>\nhttps://a.dev\n\n- one\n- two\n\n```ts\nconst a = 1 < 2;\n```\n\n![shot.png](/c/jira/A-1/1-shot.png)\n\n**bold** `code`");
+  assert.ok(html.includes("<h1>A-1: T &amp; &lt;x&gt;</h1>"));
+  assert.ok(html.includes("<ul><li>one</li><li>two</li></ul>"));
+  assert.ok(html.includes("<pre><code>const a = 1 &lt; 2;</code></pre>"));
+  assert.ok(html.includes('<img alt="shot.png" src="file:///c/jira/A-1/1-shot.png"'));
+  assert.ok(html.includes("<strong>bold</strong> <code>code</code>"));
 });
