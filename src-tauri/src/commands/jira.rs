@@ -127,23 +127,82 @@ pub async fn jira_get(site: String, email: String, path: String) -> Result<Strin
     get(&site, &email, &token, &format!("https://{site}/rest/api/3/{path}")).await?.text().await.map_err(|e| e.to_string())
 }
 
-/// An attachment as a data: URL (images shown inline / copied). Capped at 10 MB.
-#[tauri::command]
-pub async fn jira_attachment(site: String, email: String, id: String) -> Result<String, String> {
-    let token = checked(&site, &email)?;
+async fn fetch_attachment(site: &str, email: &str, id: &str) -> Result<(String, Vec<u8>), String> {
+    let token = checked(site, email)?;
     if id.is_empty() || !id.chars().all(|c| c.is_ascii_digit()) {
         return Err("bad attachment id".into());
     }
-    let res = get(&site, &email, &token, &format!("https://{site}/rest/api/3/attachment/content/{id}")).await?;
+    let res = get(site, email, &token, &format!("https://{site}/rest/api/3/attachment/content/{id}")).await?;
     let mime = res.headers().get("content-type").and_then(|v| v.to_str().ok()).unwrap_or("application/octet-stream").to_string();
     if res.content_length().is_some_and(|n| n as usize > MAX_ATTACHMENT) {
-        return Err("attachment too large to preview".into());
+        return Err("attachment too large".into());
     }
     let bytes = res.bytes().await.map_err(|e| e.to_string())?;
     if bytes.len() > MAX_ATTACHMENT {
-        return Err("attachment too large to preview".into());
+        return Err("attachment too large".into());
     }
+    Ok((mime, bytes.to_vec()))
+}
+
+/// An attachment as a data: URL (images shown inline). Capped at 10 MB.
+#[tauri::command]
+pub async fn jira_attachment(site: String, email: String, id: String) -> Result<String, String> {
+    let (mime, bytes) = fetch_attachment(&site, &email, &id).await?;
     Ok(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(&bytes)))
+}
+
+fn cache_dir(app: &tauri::AppHandle) -> Result<std::path::PathBuf, String> {
+    use tauri::Manager;
+    app.path().app_cache_dir().map(|d| d.join("jira")).map_err(|e| e.to_string())
+}
+
+/// Only letters, digits, dot, dash, underscore: never a path.
+fn safe_name(s: &str) -> String {
+    let n: String = s.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '_' }).collect();
+    let n = n.trim_start_matches('.').to_string();
+    if n.is_empty() { "file".into() } else { n }
+}
+
+/// Saves an attachment under the app cache (…/jira/<KEY>/<id>-<name>) and returns its path,
+/// so an agent can open it. Reused when already downloaded.
+#[tauri::command]
+pub async fn jira_attachment_file(app: tauri::AppHandle, site: String, email: String, id: String, key: String, filename: String) -> Result<String, String> {
+    if !valid_key(&key) {
+        return Err("bad issue key".into());
+    }
+    let dir = cache_dir(&app)?.join(&key);
+    let path = dir.join(format!("{}-{}", safe_name(&id), safe_name(&filename)));
+    if !path.exists() {
+        let (_, bytes) = fetch_attachment(&site, &email, &id).await?;
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        std::fs::write(&path, bytes).map_err(|e| e.to_string())?;
+    }
+    Ok(path.to_string_lossy().into_owned())
+}
+
+/// Puts an image file (one saved by jira_attachment_file) on the macOS clipboard as an image.
+#[tauri::command]
+pub async fn jira_copy_image(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    let root = cache_dir(&app)?.canonicalize().map_err(|e| e.to_string())?;
+    let file = std::path::Path::new(&path).canonicalize().map_err(|e| e.to_string())?;
+    if !file.starts_with(&root) {
+        return Err("not a Jira attachment".into());
+    }
+    // The path goes in as an argument, never into the script text.
+    const SCRIPT: &str = r#"use framework "AppKit"
+on run argv
+  set img to current application's NSImage's alloc()'s initWithContentsOfFile:(item 1 of argv)
+  if img is missing value then error "not an image"
+  set pb to current application's NSPasteboard's generalPasteboard()
+  pb's clearContents()
+  pb's writeObjects:{img}
+end run"#;
+    let out = std::process::Command::new("/usr/bin/osascript").args(["-e", SCRIPT]).arg(&file).output().map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().to_string())
+    }
 }
 
 #[cfg(test)]
@@ -158,6 +217,8 @@ mod tests {
         for bad in ["evil.com", "acme.atlassian.net.evil.com", ".atlassian.net", "ACME.atlassian.net", "a/b.atlassian.net", "-x.atlassian.net"] {
             assert!(!valid_site(bad), "{bad}");
         }
+        assert_eq!(safe_name("../../etc/passwd"), "_.._etc_passwd");
+        assert_eq!(safe_name("bug shot.png"), "bug_shot.png");
         assert!(valid_path("myself"));
         assert!(valid_path("search/jql?jql=key%20%3D%20UAPM-185&fields=summary"));
         assert!(valid_path("issue/UAPM-185"));

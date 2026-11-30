@@ -188,8 +188,15 @@ export function parseIssue(raw: Raw, site: string): JiraIssue {
 const when = (iso: string) => (iso ? `${iso.slice(0, 10)} ${iso.slice(11, 16)}` : "");
 const kb = (n: number) => (n >= 1_048_576 ? `${(n / 1_048_576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 
-/** The whole issue as Markdown, ready to paste into an agent. */
-export function issueToMarkdown(i: JiraIssue): string {
+/** Inline image placeholders produced by adfToMarkdown: "[image: name]". */
+export const IMAGE_REF = /\[image: ([^\]]+)\]/g;
+
+/**
+ * The whole issue as Markdown, ready to paste into an agent. `files` maps attachment names to
+ * local paths: images then point at files the agent can open.
+ */
+export function issueToMarkdown(i: JiraIssue, files: Record<string, string> = {}): string {
+  const link = (text: string) => text.replace(IMAGE_REF, (m, name: string) => (files[name] ? `![${name}](${files[name]})` : m));
   const meta = [
     `- Type: ${i.type}`,
     `- Status: ${i.status}`,
@@ -198,9 +205,10 @@ export function issueToMarkdown(i: JiraIssue): string {
     i.reporter && `- Reporter: ${i.reporter}`,
     i.labels.length > 0 && `- Labels: ${i.labels.join(", ")}`,
   ].filter(Boolean);
-  const out = [`# ${i.key}: ${i.summary}`, i.url, meta.join("\n"), "## Description", i.description || "_No description._"];
-  if (i.comments.length) out.push("## Comments", i.comments.map((c) => `### ${c.author} · ${when(c.created)}\n\n${c.body}`).join("\n\n"));
-  if (i.attachments.length) out.push("## Attachments", i.attachments.map((a) => `- ${a.filename} (${a.mimeType || "file"}, ${kb(a.size)})`).join("\n"));
+  const out = [`# ${i.key}: ${i.summary}`, i.url, meta.join("\n"), "## Description", link(i.description) || "_No description._"];
+  if (i.comments.length) out.push("## Comments", i.comments.map((c) => `### ${c.author} · ${when(c.created)}\n\n${link(c.body)}`).join("\n\n"));
+  if (i.attachments.length)
+    out.push("## Attachments", i.attachments.map((a) => (files[a.filename] ? `- ${a.filename}: ${files[a.filename]}` : `- ${a.filename} (${a.mimeType || "file"}, ${kb(a.size)})`)).join("\n"));
   return out.join("\n\n") + "\n";
 }
 

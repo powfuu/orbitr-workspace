@@ -6,7 +6,7 @@ import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
 import { notify } from "../../services/notify";
 import { isTauri } from "../../lib/platform";
-import { buildJql, issueKeysFromBranches, notificationsFrom, parseIssue, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
+import { buildJql, issueKeysFromBranches, issueToMarkdown, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
 
 /** Read-only Jira Cloud: connection (token in the Keychain), searches, issues and an inbox. */
 
@@ -149,4 +149,20 @@ export function startJiraPolling() {
 export function openJira(key?: string) {
   if (key) useJira.setState({ focusKey: key });
   void import("../../stores/tabStore").then(({ useTabs }) => useTabs.getState().open({ type: "jira" }));
+}
+
+/** Downloads an attachment to the app cache; returns the local path (an agent can open it). */
+export const attachmentFile = (key: string, a: JiraAttachment) => invoke<string>("jira_attachment_file", { ...creds(), id: a.id, key, filename: a.filename });
+
+/** Puts an image attachment on the clipboard as a real image (⌘V pastes it). */
+export async function copyImage(key: string, a: JiraAttachment) {
+  await invoke("jira_copy_image", { path: await attachmentFile(key, a) });
+}
+
+/** Copies the issue as Markdown with every attachment saved locally and linked by path. */
+export async function copyForAgent(issue: JiraIssue) {
+  const files: Record<string, string> = {};
+  await Promise.allSettled(issue.attachments.map(async (a) => (files[a.filename] = await attachmentFile(issue.key, a))));
+  await navigator.clipboard.writeText(issueToMarkdown(issue, files));
+  return Object.keys(files).length;
 }

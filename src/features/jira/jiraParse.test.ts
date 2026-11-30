@@ -129,3 +129,11 @@ test("finds mentions of me and new comments from others, newest first", () => {
   assert.equal(n[1]!.excerpt, "@Everit can you check?");
   assert.equal(n[1]!.id, "A-1#1");
 });
+
+// jira-integration-AC-3
+test("agent Markdown points images at local files the agent can open", () => {
+  const issue = parseIssue({ ...RAW, fields: { ...RAW.fields, description: { type: "doc", content: [{ type: "mediaSingle", content: [{ type: "media", attrs: { alt: "bug.png" } }] }] } } }, "acme.atlassian.net");
+  const md = issueToMarkdown(issue, { "bug.png": "/cache/jira/UAPM-185/10-bug.png" });
+  assert.ok(md.includes("![bug.png](/cache/jira/UAPM-185/10-bug.png)"));
+  assert.ok(md.includes("- bug.png: /cache/jira/UAPM-185/10-bug.png"));
+});

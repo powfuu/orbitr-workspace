@@ -9,7 +9,7 @@ export function StatusChip({ status, category }: { status: string; category: str
   return (
     <span
       className={cn(
-        "shrink-0 rounded-sm px-1.5 py-px font-mono text-[10px] font-medium uppercase tracking-wide",
+        "shrink-0 rounded-full px-2.5 py-0.5 text-[11.5px] font-medium",
         category === "done" ? "bg-success/15 text-success" : category === "indeterminate" ? "bg-[#1868db]/15 text-[#4c8ef7]" : "bg-surface-2 text-fg-2",
       )}
     >

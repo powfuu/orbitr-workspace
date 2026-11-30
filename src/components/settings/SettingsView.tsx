@@ -11,6 +11,7 @@ import { UpdatesSection } from "./UpdatesSection";
 import { ThemePicker } from "./ThemePicker";
 import { Select } from "../ui/Select";
 import { SnippetsSection } from "./SnippetsSection";
+import { JiraAccountRow } from "../jira/JiraAccountRow";
 import { NVIM_CONFIGS } from "../../features/editors/nvimConfigs";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -167,6 +168,10 @@ export function SettingsView() {
         <Row label="Desktop notifications" hint="When an agent finishes or needs you while Orbitr is in the background.">
           <Toggle k="notifications" />
         </Row>
+      </Section>
+
+      <Section title="Jira">
+        <JiraAccountRow />
       </Section>
 
       <Section title="Voice">

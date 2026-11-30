@@ -1,42 +1,54 @@
-import { motion } from "framer-motion";
-import { AlertCircle, ArrowUpRight, Bot, Check, Copy, FileText, ImageIcon, Loader2, MessageSquare, Paperclip, Tag } from "lucide-react";
+import { AnimatePresence, motion } from "framer-motion";
+import { AlertCircle, ArrowLeft, ArrowUpRight, Bot, Check, ChevronDown, Copy, FileText, Loader2, MessageSquare, Paperclip, RefreshCw } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState, type ReactNode } from "react";
-import { attachmentUrl, loadIssue, useJira } from "../../features/jira/jira";
-import { issueToMarkdown, type JiraAttachment, type JiraIssue } from "../../features/jira/jiraParse";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { copyForAgent, loadIssue, useJira } from "../../features/jira/jira";
+import type { JiraAttachment, JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
+import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
-import { StatusChip } from "./JiraBits";
+import { EmptyState, StatusChip, smallButton } from "./JiraBits";
+import { FileRow, Lightbox, RichText, Thumb, isImage } from "./JiraMedia";
 
-async function copyText(text: string, what: string) {
-  await navigator.clipboard.writeText(text);
-  toast({ kind: "success", title: `Copied ${what}` });
-}
+const SHOWN_ATTACHMENTS = 4;
 
-/** Small copy button that ticks for a moment after copying. */
-function CopyButton({ text, what, label, primary }: { text: () => string; what: string; label?: string; primary?: boolean }) {
-  const [done, setDone] = useState(false);
+/** Button that runs a copy and ticks for a moment. */
+function CopyAction({ run, label, icon: Icon = Copy, primary, title }: { run: () => Promise<unknown>; label?: string; icon?: typeof Copy; primary?: boolean; title: string }) {
+  const [state, setState] = useState<"idle" | "busy" | "done">("idle");
+  const go = async () => {
+    setState("busy");
+    try {
+      await run();
+      setState("done");
+      window.setTimeout(() => setState("idle"), 1500);
+    } catch (e) {
+      setState("idle");
+      toast({ kind: "error", title: "Couldn't copy", detail: String(e) });
+    }
+  };
   return (
     <button
-      onClick={() => void copyText(text(), what).then(() => (setDone(true), window.setTimeout(() => setDone(false), 1400)))}
-      title={`Copy ${what}`}
+      onClick={() => void go()}
+      title={title}
+      disabled={state === "busy"}
       className={cn(
-        "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] transition-colors",
-        primary ? "bg-fg font-medium text-bg hover:bg-fg/85" : label ? "text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg" : "text-faint hover:bg-surface hover:text-fg",
+        "flex h-8 shrink-0 items-center gap-1.5 rounded-md px-3 text-[12px] transition-colors",
+        primary ? "bg-fg font-medium text-bg hover:bg-fg/85" : label ? "text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg" : "px-2 text-faint hover:bg-surface hover:text-fg",
       )}
     >
-      {done ? <Check size={12} /> : primary ? <Bot size={12} /> : <Copy size={12} />}
+      {state === "busy" ? <Loader2 size={13} className="animate-spin" /> : state === "done" ? <Check size={13} /> : <Icon size={13} />}
       {label}
     </button>
   );
 }
 
-function Section({ icon: Icon, title, count, action, children }: { icon: typeof FileText; title: string; count?: number; action?: ReactNode; children: ReactNode }) {
+function Block({ icon: Icon, title, count, action, children }: { icon: typeof FileText; title: string; count?: number; action?: ReactNode; children: ReactNode }) {
   return (
-    <section className="mt-7">
-      <div className="mb-2.5 flex items-center gap-2 font-mono text-[11px] text-muted">
-        <Icon size={12} /> {title}
-        {count !== undefined && <span className="text-faint">{count}</span>}
+    <section className="mt-10">
+      <div className="mb-3 flex items-center gap-2 border-b border-line-soft pb-2">
+        <Icon size={14} className="text-muted" />
+        <h2 className="text-[13px] font-semibold text-fg">{title}</h2>
+        {count !== undefined && <span className="rounded-full bg-surface-2 px-2 font-mono text-[10.5px] text-muted">{count}</span>}
         <span className="ml-auto">{action}</span>
       </div>
       {children}
@@ -44,60 +56,22 @@ function Section({ icon: Icon, title, count, action, children }: { icon: typeof 
   );
 }
 
-/** Copies an image attachment to the clipboard as an image (agents accept pasted screenshots). */
-async function copyImage(url: string) {
-  const blob = await (await fetch(url)).blob();
-  const png = blob.type === "image/png" ? blob : await toPng(blob);
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
-  toast({ kind: "success", title: "Copied image" });
-}
-async function toPng(blob: Blob): Promise<Blob> {
-  const bmp = await createImageBitmap(blob);
-  const c = new OffscreenCanvas(bmp.width, bmp.height);
-  c.getContext("2d")!.drawImage(bmp, 0, 0);
-  return c.convertToBlob({ type: "image/png" });
-}
-
-function Attachment({ a }: { a: JiraAttachment }) {
-  const isImage = a.mimeType.startsWith("image/");
-  const [src, setSrc] = useState<string | null>(null);
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (isImage) attachmentUrl(a.id).then(setSrc, () => setFailed(true));
-  }, [a.id, isImage]);
-  if (!isImage)
-    return (
-      <div className="flex items-center gap-2 rounded-lg bg-bg px-3 py-2 text-[12px] ring-1 ring-line-soft">
-        <Paperclip size={13} className="text-muted" />
-        <span className="min-w-0 flex-1 truncate text-fg-2">{a.filename}</span>
-        <span className="font-mono text-[10.5px] text-faint">{Math.max(1, Math.round(a.size / 1024))} KB</span>
-      </div>
-    );
-  return (
-    <div className="group relative overflow-hidden rounded-lg bg-bg ring-1 ring-line-soft">
-      <div className="grid aspect-video place-items-center bg-surface/40">
-        {src ? <img src={src} alt={a.filename} className="size-full object-contain" draggable={false} /> : failed ? <ImageIcon size={18} className="text-faint" /> : <Loader2 size={16} className="animate-spin text-faint" />}
-      </div>
-      <div className="flex items-center gap-2 px-2.5 py-1.5">
-        <span className="min-w-0 flex-1 truncate text-[11px] text-fg-2" title={a.filename}>{a.filename}</span>
-        {src && (
-          <button onClick={() => void copyImage(src).catch((e) => toast({ kind: "error", title: "Couldn't copy image", detail: String(e) }))} title="Copy image" className="text-faint hover:text-fg">
-            <Copy size={12} />
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-const Text = ({ children }: { children: string }) => (
-  <div className="selectable whitespace-pre-wrap break-words font-prose text-[13px] leading-relaxed text-fg-2">{children}</div>
+const Meta = ({ label, value }: { label: string; value: string }) => (
+  <div className="min-w-0">
+    <div className="text-[11px] text-faint">{label}</div>
+    <div className="mt-0.5 truncate text-[13px] text-fg">{value || "—"}</div>
+  </div>
 );
 
-/** One issue: fields, description, attachments and comments, everything copyable for an agent. */
-export function JiraIssueDetail({ issueKey }: { issueKey: string }) {
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
+
+/** One issue as a full page: back, actions, fields, description, attachments, comments. */
+export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack: () => void }) {
   const [issue, setIssue] = useState<JiraIssue | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [nonce, setNonce] = useState(0);
+  const [allFiles, setAllFiles] = useState(false);
+  const [viewing, setViewing] = useState<number | null>(null);
   const me = useJira((s) => s.me);
 
   useEffect(() => {
@@ -108,102 +82,139 @@ export function JiraIssueDetail({ issueKey }: { issueKey: string }) {
     return () => {
       live = false;
     };
-  }, [issueKey]);
+  }, [issueKey, nonce]);
+
+  const images = useMemo(() => issue?.attachments.filter(isImage) ?? [], [issue]);
+  const files = useMemo(() => issue?.attachments.filter((a) => !isImage(a)) ?? [], [issue]);
+  const openImage = useCallback((a: JiraAttachment) => setViewing(images.findIndex((x) => x.id === a.id)), [images]);
+  const closeViewer = useCallback(() => setViewing(null), []);
+
+  // Esc goes back to the list (the viewer handles its own Esc first).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && viewing === null && !(e.target as HTMLElement).closest("input, textarea")) onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onBack, viewing]);
+
+  const top = (
+    <div className="sticky top-0 z-10 flex items-center gap-2 border-b border-line-soft bg-bg-2/90 px-6 py-2.5 backdrop-blur">
+      <button onClick={onBack} title="Back (Esc)" className="flex h-8 items-center gap-1.5 rounded-md px-2.5 text-[12.5px] text-fg-2 hover:bg-surface hover:text-fg">
+        <ArrowLeft size={14} /> Jira
+      </button>
+      <span className="text-faint">/</span>
+      <span className="font-mono text-[12.5px] text-fg">{issueKey}</span>
+      {issue && (
+        <span className="ml-auto flex flex-wrap gap-1.5">
+          <CopyAction
+            primary
+            icon={Bot}
+            label="Copy for agent"
+            title="Whole issue as Markdown; attachments are saved locally and linked by path"
+            run={async () => {
+              const n = await copyForAgent(issue);
+              toast({ kind: "success", title: "Copied for your agent", detail: n ? `${n} attachment${n === 1 ? "" : "s"} linked as local files` : undefined });
+            }}
+          />
+          <CopyAction label="Key + title" title="Copy key and title" run={() => navigator.clipboard.writeText(`${issue.key}: ${issue.summary}`)} />
+          <button onClick={() => void openUrl(issue.url)} className={cn(smallButton, "h-8 text-[12px]")} title="Open in Jira">
+            Jira <ArrowUpRight size={12} />
+          </button>
+        </span>
+      )}
+    </div>
+  );
 
   if (error)
     return (
-      <div className="grid h-full place-items-center p-8 text-center">
-        <div>
-          <AlertCircle size={20} className="mx-auto mb-2 text-error" />
-          <div className="text-[13px] text-fg">Couldn't open {issueKey}</div>
-          <div className="mt-1 max-w-sm text-[12px] text-muted">{error.replace(/^Error:\s*/, "")}</div>
-        </div>
-      </div>
-    );
-  if (!issue)
-    return (
-      <div className="space-y-3 p-7">
-        {[40, 75, 55, 90, 65].map((w, i) => (
-          <div key={i} className="h-3.5 animate-pulse rounded bg-surface" style={{ width: `${w}%` }} />
-        ))}
+      <div className="h-full overflow-y-auto">
+        {top}
+        <EmptyState icon={AlertCircle} tone="error" title={`Couldn't open ${issueKey}`} actions={<button onClick={() => setNonce((n) => n + 1)} className={smallButton}><RefreshCw size={12} /> retry</button>}>
+          {error.replace(/^Error:\s*/, "")}
+        </EmptyState>
       </div>
     );
 
   return (
-    <motion.div key={issue.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2, ease: [0.2, 0, 0, 1] }} className="px-7 py-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <button onClick={() => void copyText(issue.key, issue.key)} title="Copy key" className="font-mono text-[12px] text-muted hover:text-fg">
-          {issue.key}
-        </button>
-        <StatusChip status={issue.status} category={issue.statusCategory} />
-        <span className="ml-auto flex flex-wrap gap-1.5">
-          <CopyButton primary label="Copy for agent" what="issue as Markdown" text={() => issueToMarkdown(issue)} />
-          <CopyButton label="key + title" what="key and title" text={() => `${issue.key}: ${issue.summary}`} />
-          <button onClick={() => void openUrl(issue.url)} title="Open in Jira" className="flex h-7 items-center gap-1 rounded-md px-2.5 font-mono text-[11px] text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg">
-            Jira <ArrowUpRight size={11} />
-          </button>
-        </span>
-      </div>
-      <h1 className="selectable mt-3 text-[19px] font-semibold leading-snug tracking-tight text-fg">{issue.summary}</h1>
-
-      <div className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-[12px]">
-        {[
-          ["type", issue.type],
-          ["priority", issue.priority],
-          ["assignee", issue.assignee],
-          ["reporter", issue.reporter],
-        ]
-          .filter(([, v]) => v)
-          .map(([k, v]) => (
-            <span key={k}>
-              <span className="font-mono text-[10.5px] text-faint">{k}</span> <span className="text-fg-2">{v}</span>
-            </span>
-          ))}
-        {issue.labels.length > 0 && (
-          <span className="flex items-center gap-1">
-            <Tag size={11} className="text-faint" />
-            {issue.labels.map((l) => <span key={l} className="rounded-sm bg-surface px-1.5 font-mono text-[10.5px] text-fg-2">{l}</span>)}
-          </span>
-        )}
-      </div>
-
-      <Section icon={FileText} title="description" action={issue.description && <CopyButton what="description" text={() => issue.description} />}>
-        {issue.description ? <Text>{issue.description}</Text> : <div className="text-[12px] italic text-faint">No description.</div>}
-      </Section>
-
-      {issue.attachments.length > 0 && (
-        <Section icon={Paperclip} title="attachments" count={issue.attachments.length}>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2.5">
-            {issue.attachments.map((a) => <Attachment key={a.id} a={a} />)}
+    <div className="h-full overflow-y-auto">
+      {top}
+      {!issue ? (
+        <div className="mx-auto max-w-3xl space-y-3 px-8 py-10">
+          {[30, 85, 60, 95, 70, 50].map((w, i) => <div key={i} className="h-4 animate-pulse rounded bg-surface" style={{ width: `${w}%` }} />)}
+        </div>
+      ) : (
+        <motion.article initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }} className="mx-auto max-w-3xl px-8 pb-16 pt-8">
+          <div className="flex flex-wrap items-center gap-2">
+            <StatusChip status={issue.status} category={issue.statusCategory} />
+            {issue.labels.map((l) => <span key={l} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-fg-2">{l}</span>)}
           </div>
-        </Section>
+          <h1 className="selectable mt-3 font-prose text-[24px] font-semibold leading-tight tracking-tight text-fg">{issue.summary}</h1>
+
+          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-bg px-5 py-4 ring-1 ring-line-soft @lg:grid-cols-4">
+            <Meta label="Type" value={issue.type} />
+            <Meta label="Priority" value={issue.priority} />
+            <Meta label="Assignee" value={issue.assignee} />
+            <Meta label="Reporter" value={issue.reporter} />
+          </div>
+
+          <Block icon={FileText} title="Description" action={issue.description && <CopyAction title="Copy description" run={() => navigator.clipboard.writeText(issue.description)} />}>
+            {issue.description ? <RichText text={issue.description} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} /> : <p className="text-[13px] italic text-faint">No description.</p>}
+          </Block>
+
+          {issue.attachments.length > 0 && (
+            <Block icon={Paperclip} title="Attachments" count={issue.attachments.length}>
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2.5">
+                <AnimatePresence initial={false}>
+                  {images.slice(0, allFiles ? undefined : SHOWN_ATTACHMENTS).map((a) => (
+                    <motion.div key={a.id} initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.97 }} transition={{ duration: 0.18 }}>
+                      <Thumb a={a} issueKey={issue.key} onOpen={() => openImage(a)} />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </div>
+              {files.length > 0 && (allFiles || images.length < SHOWN_ATTACHMENTS) && (
+                <div className="mt-2.5 space-y-1.5">{files.map((a) => <FileRow key={a.id} a={a} />)}</div>
+              )}
+              {issue.attachments.length > SHOWN_ATTACHMENTS && (
+                <button onClick={() => setAllFiles((v) => !v)} className="mx-auto mt-3 flex items-center gap-1 rounded-full px-3 py-1 text-[12px] text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg">
+                  <motion.span animate={{ rotate: allFiles ? 180 : 0 }}><ChevronDown size={13} /></motion.span>
+                  {allFiles ? "Show less" : `Show all ${issue.attachments.length}`}
+                </button>
+              )}
+            </Block>
+          )}
+
+          <Block icon={MessageSquare} title="Comments" count={issue.comments.length}>
+            {issue.comments.length === 0 ? (
+              <p className="text-[13px] italic text-faint">No comments yet.</p>
+            ) : (
+              <ol className="space-y-5">
+                {issue.comments.map((c) => {
+                  const mentionsMe = !!me && c.mentions.includes(me.accountId);
+                  return (
+                    <li key={c.id} className="group flex gap-3">
+                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px] font-semibold text-fg-2">{initials(c.author)}</span>
+                      <div className={cn("min-w-0 flex-1 rounded-xl px-4 py-3 ring-1", mentionsMe ? "bg-accent-soft ring-fg/30" : "bg-bg ring-line-soft")}>
+                        <div className="mb-1 flex flex-wrap items-center gap-2">
+                          <span className="text-[13px] font-semibold text-fg">{c.author}</span>
+                          <span className="text-[11.5px] text-faint" title={c.created}>{timeAgo(Date.parse(c.created))}</span>
+                          {mentionsMe && <span className="rounded-full bg-fg px-2 py-px text-[10px] font-semibold text-bg">mentions you</span>}
+                          <span className="ml-auto opacity-0 transition-opacity group-hover:opacity-100">
+                            <CopyAction title="Copy comment" run={() => navigator.clipboard.writeText(`${c.author} (${c.created.slice(0, 10)}): ${c.body}`)} />
+                          </span>
+                        </div>
+                        <RichText text={c.body} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} />
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </Block>
+        </motion.article>
       )}
-
-      <Section icon={MessageSquare} title="comments" count={issue.comments.length}>
-        {issue.comments.length === 0 ? (
-          <div className="text-[12px] italic text-faint">No comments yet.</div>
-        ) : (
-          <div className="space-y-2.5">
-            {issue.comments.map((c) => {
-              const mentionsMe = !!me && c.mentions.includes(me.accountId);
-              return (
-                <div key={c.id} className={cn("group rounded-lg px-4 py-3 ring-1", mentionsMe ? "bg-accent-soft ring-fg/25" : "bg-bg ring-line-soft")}>
-                  <div className="mb-1.5 flex items-center gap-2 text-[11.5px]">
-                    <span className="grid size-5 place-items-center rounded-full bg-surface-2 font-mono text-[10px] font-semibold text-fg-2">{c.author.charAt(0)}</span>
-                    <span className="font-medium text-fg">{c.author}</span>
-                    {mentionsMe && <span className="rounded-sm bg-fg px-1.5 font-mono text-[9.5px] font-semibold uppercase tracking-wide text-bg">mentions you</span>}
-                    <span className="font-mono text-[10.5px] text-faint">{c.created.slice(0, 16).replace("T", " ")}</span>
-                    <span className="ml-auto opacity-0 transition-opacity group-hover:opacity-100">
-                      <CopyButton what="comment" text={() => `${c.author} (${c.created.slice(0, 10)}): ${c.body}`} />
-                    </span>
-                  </div>
-                  <Text>{c.body}</Text>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </Section>
-    </motion.div>
+      {issue && <Lightbox images={images} index={viewing} issueKey={issue.key} onIndex={setViewing} onClose={closeViewer} />}
+    </div>
   );
 }
