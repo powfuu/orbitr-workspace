@@ -7,7 +7,8 @@ import type { JiraAttachment, JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
-import { EmptyState, StatusChip, range, smallButton } from "./JiraBits";
+import { EmptyState, smallButton } from "./JiraBits";
+import { AssigneeMenu, CommentComposer, LabelsEditor, PointsInput, SprintMenu, StatusMenu } from "./JiraEditors";
 import { FileRow, Lightbox, RichText, Thumb, isImage } from "./JiraMedia";
 
 const SHOWN_ATTACHMENTS = 4;
@@ -56,6 +57,13 @@ function Block({ icon: Icon, title, count, action, children }: { icon: typeof Fi
   );
 }
 
+const Field = ({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) => (
+  <div className={cn("min-w-0", wide && "col-span-2")}>
+    <div className="mb-0.5 text-[11px] text-faint">{label}</div>
+    <div className="-ml-1.5">{children}</div>
+  </div>
+);
+
 const Meta = ({ label, value }: { label: string; value: string }) => (
   <div className="min-w-0">
     <div className="text-[11px] text-faint">{label}</div>
@@ -70,6 +78,8 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
   const [issue, setIssue] = useState<JiraIssue | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
+  // After an edit: refetch quietly (no skeleton) so the page reflects Jira.
+  const reload = useCallback(() => void loadIssue(issueKey).then(setIssue, () => undefined), [issueKey]);
   const [allFiles, setAllFiles] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
   const me = useJira((s) => s.me);
@@ -146,25 +156,24 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
       ) : (
         <motion.article initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.22, ease: [0.2, 0, 0, 1] }} className="mx-auto max-w-3xl px-8 pb-16 pt-8">
           <div className="flex flex-wrap items-center gap-2">
-            <StatusChip status={issue.status} category={issue.statusCategory} />
-            {issue.labels.map((l) => <span key={l} className="rounded-full bg-surface px-2 py-0.5 text-[11px] text-fg-2">{l}</span>)}
+            <StatusMenu issue={issue} done={reload} />
           </div>
           <h1 className="selectable mt-3 font-prose text-[24px] font-semibold leading-tight tracking-tight text-fg">{issue.summary}</h1>
 
           <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-bg px-5 py-4 ring-1 ring-line-soft @lg:grid-cols-4">
             <Meta label="Type" value={issue.type} />
             <Meta label="Priority" value={issue.priority} />
-            <Meta label="Assignee" value={issue.assignee} />
+            <Field label="Assignee"><AssigneeMenu issue={issue} done={reload} /></Field>
             <Meta label="Reporter" value={issue.reporter} />
-            {issue.sprints[0] && (
-              <div className="col-span-full flex flex-wrap items-baseline gap-x-2 border-t border-line-soft pt-3 text-[13px]">
-                <span className="text-[11px] text-faint">Sprint</span>
-                <span className="text-fg">{issue.sprints[0].name}</span>
-                <span className="text-muted">{range(issue.sprints[0])}</span>
-                {issue.sprints[0].state === "active" && <span className="rounded-full bg-success/15 px-2 py-px text-[11px] text-success">current</span>}
-                {issue.sprints.length > 1 && <span className="text-[12px] text-faint">· carried over from {issue.sprints.slice(1).map((x) => x.name).join(", ")}</span>}
-              </div>
-            )}
+            <Field label="Sprint" wide>
+              <span className="flex flex-wrap items-center gap-2">
+                <SprintMenu issue={issue} done={reload} />
+                {issue.sprints[0]?.state === "active" && <span className="rounded-full bg-success/15 px-2 py-px text-[11px] text-success">current</span>}
+                {issue.sprints.length > 1 && <span className="text-[12px] text-faint">carried over from {issue.sprints.slice(1).map((x) => x.name).join(", ")}</span>}
+              </span>
+            </Field>
+            <Field label="Story points"><PointsInput issue={issue} done={reload} /></Field>
+            <Field label="Labels" wide><LabelsEditor issue={issue} done={reload} /></Field>
           </div>
 
           <Block icon={FileText} title="Description" action={issue.description && <CopyAction title="Copy description" run={() => navigator.clipboard.writeText(issue.description)} />}>
@@ -221,6 +230,7 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
                 })}
               </ol>
             )}
+            <CommentComposer issue={issue} done={reload} />
           </Block>
         </motion.article>
       )}

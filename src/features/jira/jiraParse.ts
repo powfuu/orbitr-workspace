@@ -41,6 +41,11 @@ export interface JiraIssue {
   attachments: JiraAttachment[];
   /** Sprints the issue has been in, latest first. */
   sprints: JiraSprint[];
+  project: string;
+  assigneeId: string;
+  points: number | null;
+  /** The story points field this issue uses ("" when the site has none). */
+  pointsField: string;
 }
 
 const KEY_IN = /(?<![A-Za-z0-9])([A-Za-z][A-Za-z0-9]+-\d+)(?!\d)/g;
@@ -169,8 +174,9 @@ function mentionsIn(doc: unknown): string[] {
 
 type Raw = { key: string; fields: Record<string, any> }; // eslint-disable-line @typescript-eslint/no-explicit-any
 
-export function parseIssue(raw: Raw, site: string, sprintField?: string): JiraIssue {
+export function parseIssue(raw: Raw, site: string, sprintField?: string, pointsFields: string[] = []): JiraIssue {
   const f = raw.fields ?? {};
+  const pf = pointsFields.find((id) => typeof f[id] === "number") ?? pointsFields[0] ?? "";
   return {
     key: raw.key,
     summary: f.summary ?? "",
@@ -195,6 +201,10 @@ export function parseIssue(raw: Raw, site: string, sprintField?: string): JiraIs
     sprints: ((sprintField && f[sprintField]) || [])
       .map((x: Record<string, any>) => ({ id: Number(x.id), name: String(x.name ?? ""), state: String(x.state ?? ""), start: String(x.startDate ?? "").slice(0, 10), end: String(x.endDate ?? "").slice(0, 10) })) // eslint-disable-line @typescript-eslint/no-explicit-any
       .sort((a: JiraSprint, b: JiraSprint) => b.start.localeCompare(a.start) || b.id - a.id),
+    project: raw.key.split("-")[0] ?? "",
+    assigneeId: f.assignee?.accountId ?? "",
+    points: pf && typeof f[pf] === "number" ? f[pf] : null,
+    pointsField: pf,
     attachments: (f.attachment ?? []).map((a: Record<string, any>) => ({ id: String(a.id), filename: a.filename, mimeType: a.mimeType ?? "", size: a.size ?? 0 })), // eslint-disable-line @typescript-eslint/no-explicit-any
   };
 }
@@ -335,4 +345,33 @@ export function markdownToHtml(md: string): string {
     } else if (l.trim()) out.push(`<p>${inlineHtml(l)}</p>`);
   }
   return out.join("\n");
+}
+
+// ---- Edits ----
+
+/** A typed comment as Jira rich text: blank lines split paragraphs, "@Name" of a known person becomes a mention. */
+export function commentToAdf(text: string, people: Record<string, string>) {
+  const names = Object.keys(people).sort((a, b) => b.length - a.length);
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const at = names.length ? new RegExp(`@(${names.map(esc).join("|")})`, "g") : null;
+  const paragraph = (p: string) => {
+    const content: Record<string, unknown>[] = [];
+    let last = 0;
+    for (const m of at ? p.matchAll(at) : []) {
+      if (m.index! > last) content.push({ type: "text", text: p.slice(last, m.index) });
+      content.push({ type: "mention", attrs: { id: people[m[1]!], text: `@${m[1]}` } });
+      last = m.index! + m[0].length;
+    }
+    if (last < p.length) content.push({ type: "text", text: p.slice(last) });
+    return { type: "paragraph", content };
+  };
+  return { type: "doc", version: 1, content: text.trim().split(/\n\s*\n/).map((p) => paragraph(p.trim())) };
+}
+
+/** Which custom fields hold the sprint and the story points on this site. */
+export function jiraFields(fields: { id: string; name: string; schema?: { type?: string; custom?: string } }[]) {
+  return {
+    sprint: fields.find((f) => f.schema?.custom === "com.pyxis.greenhopper.jira:gh-sprint")?.id ?? "",
+    points: fields.filter((f) => /^story points?( estimate)?$|^story point estimate$/i.test(f.name) && f.schema?.type === "number").map((f) => f.id),
+  };
 }

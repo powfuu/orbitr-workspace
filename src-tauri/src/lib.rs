@@ -37,6 +37,7 @@ pub fn run() {
             commands::jira::jira_disconnect,
             commands::jira::jira_connected,
             commands::jira::jira_get,
+            commands::jira::jira_send,
             commands::jira::jira_attachment,
             commands::jira::jira_attachment_file,
             commands::jira::jira_copy_image,

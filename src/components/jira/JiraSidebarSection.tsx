@@ -25,7 +25,12 @@ export function JiraSidebarSection() {
 
   return (
     <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues?.length ?? 0}>
-      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "All issues" : "Connect Jira"} meta={me ? issues?.[0]?.sprints[0]?.name : undefined} active={onJira} onClick={() => openJira()} />
+      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "All issues" : "Connect Jira"} active={onJira} onClick={() => openJira()} />
+      {me && !!issues?.length && (
+        <div className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 font-mono text-[10.5px] text-faint">
+          <span className="size-1.5 rounded-full bg-success" /> current sprint{issues[0]?.sprints[0] ? ` · ${issues[0].sprints[0].name}` : ""}
+        </div>
+      )}
       {me && issues?.length === 0 && <SidebarHint>Nothing assigned to you in the current sprint.</SidebarHint>}
       {issues?.map((i) => {
         const hasBranch = branchKeys.includes(i.key);

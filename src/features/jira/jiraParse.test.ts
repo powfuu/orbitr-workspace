@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import { test } from "node:test";
-import { adfToMarkdown, buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue } from "./jiraParse.ts";
+import { adfToMarkdown, buildJql, commentToAdf, jiraFields, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue } from "./jiraParse.ts";
 
 // jira-integration-AC-1
 test("extracts issue keys from branch names", () => {
@@ -166,4 +166,28 @@ test("reads the issue's sprints (latest first) from the sprint field", () => {
   assert.deepEqual(issue.sprints.map((s) => [s.id, s.name, s.state]), [[42, "Sprint 42", "active"], [41, "Sprint 41", "closed"]]);
   assert.equal(issue.sprints[0]!.start, "2026-11-17");
   assert.equal(issue.sprints[0]!.end, "2026-12-01");
+});
+
+// jira-integration-AC-9
+test("turns a typed comment with @mentions into Jira rich text", () => {
+  const adf = commentToAdf("Hi @Ana Pérez, can you check?\n\nThanks @Bob", { "Ana Pérez": "acc-ana", Bob: "acc-bob" });
+  assert.deepEqual(adf, {
+    type: "doc",
+    version: 1,
+    content: [
+      { type: "paragraph", content: [{ type: "text", text: "Hi " }, { type: "mention", attrs: { id: "acc-ana", text: "@Ana Pérez" } }, { type: "text", text: ", can you check?" }] },
+      { type: "paragraph", content: [{ type: "text", text: "Thanks " }, { type: "mention", attrs: { id: "acc-bob", text: "@Bob" } }] },
+    ],
+  });
+});
+
+// jira-integration-AC-9
+test("finds the sprint and story points fields", () => {
+  const f = jiraFields([
+    { id: "customfield_10020", name: "Sprint", schema: { custom: "com.pyxis.greenhopper.jira:gh-sprint" } },
+    { id: "customfield_10016", name: "Story point estimate", schema: { type: "number" } },
+    { id: "customfield_10028", name: "Story Points", schema: { type: "number" } },
+    { id: "summary", name: "Summary", schema: { type: "string" } },
+  ]);
+  assert.deepEqual(f, { sprint: "customfield_10020", points: ["customfield_10016", "customfield_10028"] });
 });

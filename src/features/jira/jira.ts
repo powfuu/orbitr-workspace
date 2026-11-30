@@ -5,7 +5,7 @@ import { persistOptions } from "../../stores/persist";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
 import { isTauri } from "../../lib/platform";
-import { buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView, type SprintFilter } from "./jiraParse";
+import { buildJql, commentToAdf, jiraFields, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView, type SprintFilter } from "./jiraParse";
 
 /** Read-only Jira Cloud: connection (token in the Keychain), searches, issues and an inbox. */
 
@@ -72,28 +72,27 @@ export async function disconnect() {
 /** Whether a token for the saved site/email is still in the Keychain. */
 export const stillConnected = () => (useJira.getState().me ? invoke<boolean>("jira_connected", creds()) : Promise.resolve(false));
 
-let sprintFieldId: Promise<string> | null = null;
-/** The site's Sprint custom field id (customfield_10020 on most sites), "" when there's no Jira Software. */
-function sprintField() {
-  sprintFieldId ??= get<{ id: string; schema?: { custom?: string } }[]>("field")
-    .then((fs) => fs.find((f) => f.schema?.custom === "com.pyxis.greenhopper.jira:gh-sprint")?.id ?? "")
-    .catch(() => ((sprintFieldId = null), ""));
-  return sprintFieldId;
+let fieldInfo: Promise<{ sprint: string; points: string[] }> | null = null;
+/** The site's Sprint and Story points custom fields (empty when it has no Jira Software). */
+function fields() {
+  fieldInfo ??= get<Parameters<typeof jiraFields>[0]>("field").then(jiraFields, () => ((fieldInfo = null), { sprint: "", points: [] }));
+  return fieldInfo;
 }
+const extra = (f: { sprint: string; points: string[] }) => [f.sprint, ...f.points].filter(Boolean).map((x) => `,${x}`).join("");
 
 export async function search(view: JiraView, opts: { text?: string; status?: string; sprint?: SprintFilter } = {}): Promise<JiraIssue[] | null> {
   const keys = view === "branches" ? await loadBranchKeys() : [];
-  const sf = await sprintField();
+  const f = await fields();
   // Without Jira Software there are no sprints: ignore the sprint filter rather than fail.
-  const jql = buildJql({ view, keys, ...opts, sprint: sf ? opts.sprint : "all" });
+  const jql = buildJql({ view, keys, ...opts, sprint: f.sprint ? opts.sprint : "all" });
   if (!jql) return null;
-  const res = await get<{ issues: { key: string; fields: Record<string, unknown> }[] }>(`search/jql?jql=${encodeURIComponent(jql)}&fields=${LIST_FIELDS}${sf ? `,${sf}` : ""}&maxResults=100`);
-  return res.issues.map((r) => parseIssue(r, useJira.getState().site, sf));
+  const res = await get<{ issues: { key: string; fields: Record<string, unknown> }[] }>(`search/jql?jql=${encodeURIComponent(jql)}&fields=${LIST_FIELDS}${extra(f)}&maxResults=100`);
+  return res.issues.map((r) => parseIssue(r, useJira.getState().site, f.sprint, f.points));
 }
 
 export async function loadIssue(key: string): Promise<JiraIssue> {
-  const sf = await sprintField();
-  return parseIssue(await get(`issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}${sf ? `,${sf}` : ""}`), useJira.getState().site, sf);
+  const f = await fields();
+  return parseIssue(await get(`issue/${encodeURIComponent(key)}?fields=${ISSUE_FIELDS}${extra(f)}`), useJira.getState().site, f.sprint, f.points);
 }
 
 const images = new Map<string, Promise<string>>();
@@ -159,3 +158,52 @@ export async function copyForAgent(issue: JiraIssue) {
   await invoke("jira_copy_rich", { markdown: md, html: markdownToHtml(md) });
   return Object.keys(files).length;
 }
+
+// ---- Edits (each one an explicit action on the issue page) ----
+
+const send = async <T,>(method: "GET" | "POST" | "PUT", path: string, body?: unknown) => {
+  const text = await invoke<string>("jira_send", { ...creds(), method, path, body: body === undefined ? null : JSON.stringify(body) });
+  return (text ? JSON.parse(text) : null) as T;
+};
+
+export interface Transition {
+  id: string;
+  name: string;
+  to: string;
+  category: string;
+}
+export async function transitions(key: string): Promise<Transition[]> {
+  const r = await send<{ transitions: { id: string; name: string; to: { name: string; statusCategory?: { key?: string } } }[] }>("GET", `issue/${key}/transitions`);
+  return r.transitions.map((t) => ({ id: t.id, name: t.name, to: t.to.name, category: t.to.statusCategory?.key ?? "" }));
+}
+export const transition = (key: string, id: string) => send("POST", `issue/${key}/transitions`, { transition: { id } });
+
+/** Active and upcoming sprints of the project's first scrum board. */
+export async function openSprintsOf(project: string): Promise<{ id: number; name: string; state: string; start: string; end: string }[]> {
+  const boards = await send<{ values: { id: number; type: string }[] }>("GET", `agile/board?projectKeyOrId=${encodeURIComponent(project)}`);
+  for (const b of boards.values.filter((x) => x.type === "scrum")) {
+    try {
+      const r = await send<{ values: { id: number; name: string; state: string; startDate?: string; endDate?: string }[] }>("GET", `agile/board/${b.id}/sprint?state=active,future`);
+      return r.values.map((x) => ({ id: x.id, name: x.name, state: x.state, start: (x.startDate ?? "").slice(0, 10), end: (x.endDate ?? "").slice(0, 10) }));
+    } catch {
+      /* next board */
+    }
+  }
+  return [];
+}
+export const moveToSprint = (sprintId: number, key: string) => send("POST", `agile/sprint/${sprintId}/issue`, { issues: [key] });
+
+export const setFields = (key: string, f: Record<string, unknown>) => send("PUT", `issue/${key}`, { fields: f });
+
+export interface JiraUser {
+  accountId: string;
+  name: string;
+}
+export async function assignable(key: string, query: string): Promise<JiraUser[]> {
+  const r = await send<{ accountId: string; displayName: string }[]>("GET", `user/assignable/search?issueKey=${key}&query=${encodeURIComponent(query)}&maxResults=20`);
+  return r.map((u) => ({ accountId: u.accountId, name: u.displayName }));
+}
+export const assign = (key: string, accountId: string | null) => send("PUT", `issue/${key}/assignee`, { accountId });
+
+/** Posts a comment; "@Name" of people picked in the composer become real mentions. */
+export const addComment = (key: string, text: string, people: Record<string, string>) => send("POST", `issue/${key}/comment`, { body: commentToAdf(text, people) });

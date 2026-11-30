@@ -67,7 +67,7 @@ export function JiraConnect() {
         </div>
         <h1 className="font-mono text-[18px] font-semibold tracking-tight text-fg">Connect Jira</h1>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">
-          Your issues, mentions and comments next to your agents. Read-only: Orbitr never changes anything in Jira.
+          Your issues, comments and sprints next to your agents. Orbitr only changes Jira when you do it yourself on an issue (status, sprint, points, labels, assignee, comments).
         </p>
 
         <div className="mt-6 space-y-4">

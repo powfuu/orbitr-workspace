@@ -41,6 +41,36 @@ fn valid_path(path: &str) -> bool {
     }
 }
 
+const SAFE_QUERY: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "%&=-_.,*+~():".contains(c);
+
+/// The only calls Orbitr makes: method + path → URL path under the site. Reads as before, plus the
+/// few edits the issue page offers (status, sprint, fields, assignee, comment). Anything else: None.
+fn route(method: &str, path: &str) -> Option<String> {
+    if path.contains("..") || path.contains('#') || path.contains('@') || path.contains("//") || !path.chars().all(|c| c.is_ascii_graphic()) {
+        return None;
+    }
+    let (p, q) = path.split_once('?').unwrap_or((path, ""));
+    if !q.chars().all(SAFE_QUERY) {
+        return None;
+    }
+    let seg: Vec<&str> = p.split('/').collect();
+    let num = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
+    let api = |p: &str| Some(format!("/rest/api/3/{p}"));
+    let agile = |p: &str| Some(format!("/rest/agile/1.0/{p}"));
+    match (method, seg.as_slice()) {
+        ("GET", _) if valid_path(path) => api(path),
+        ("GET", ["issue", k, "transitions"]) if valid_key(k) => api(path),
+        ("GET", ["user", "assignable", "search"]) if q.starts_with("issueKey=") => api(path),
+        ("GET", ["agile", "board"]) if q.starts_with("projectKeyOrId=") => agile(&path[6..]),
+        ("GET", ["agile", "board", id, "sprint"]) if num(id) => agile(&path[6..]),
+        ("POST", ["issue", k, "transitions" | "comment"]) if valid_key(k) && q.is_empty() => api(path),
+        ("PUT", ["issue", k]) if valid_key(k) && q.is_empty() => api(path),
+        ("PUT", ["issue", k, "assignee"]) if valid_key(k) && q.is_empty() => api(path),
+        ("POST", ["agile", "sprint", id, "issue"]) if num(id) && q.is_empty() => agile(&path[6..]),
+        _ => None,
+    }
+}
+
 fn account(site: &str, email: &str) -> String {
     format!("{email} {site}")
 }
@@ -71,9 +101,16 @@ mod keychain {
 }
 
 async fn get(site: &str, email: &str, token: &str, url: &str) -> Result<reqwest::Response, String> {
+    send(site, email, token, reqwest::Method::GET, url, None).await
+}
+
+async fn send(site: &str, email: &str, token: &str, method: reqwest::Method, url: &str, body: Option<serde_json::Value>) -> Result<reqwest::Response, String> {
     let auth = base64::engine::general_purpose::STANDARD.encode(format!("{email}:{token}"));
-    let res = reqwest::Client::new()
-        .get(url)
+    let mut req = reqwest::Client::new().request(method, url);
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let res = req
         .header("Authorization", format!("Basic {auth}"))
         .header("Accept", "application/json")
         .header("User-Agent", "orbitr-workspace")
@@ -85,6 +122,7 @@ async fn get(site: &str, email: &str, token: &str, url: &str) -> Result<reqwest:
         200..=299 => Ok(res),
         401 | 403 => Err(format!("Jira refused the token for {email} on {site} — reconnect with a new API token")),
         404 => Err("not found (or you don't have access)".into()),
+        400 => Err(format!("Jira rejected the change: {}", res.text().await.unwrap_or_default().chars().take(400).collect::<String>())),
         s => Err(format!("Jira answered {s}")),
     }
 }
@@ -142,6 +180,16 @@ async fn fetch_attachment(site: &str, email: &str, id: &str) -> Result<(String, 
         return Err("attachment too large".into());
     }
     Ok((mime, bytes.to_vec()))
+}
+
+/// One allow-listed Jira call (see `route`): reads and the issue-page edits. Returns the response text.
+#[tauri::command]
+pub async fn jira_send(site: String, email: String, method: String, path: String, body: Option<String>) -> Result<String, String> {
+    let token = checked(&site, &email)?;
+    let Some(p) = route(&method, &path) else { return Err(format!("{method} {path} not allowed")) };
+    let body = body.map(|b| serde_json::from_str::<serde_json::Value>(&b).map_err(|e| e.to_string())).transpose()?;
+    let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
+    send(&site, &email, &token, m, &format!("https://{site}{p}"), body).await?.text().await.map_err(|e| e.to_string())
 }
 
 /// An attachment as a data: URL (images shown inline). Capped at 10 MB.
@@ -267,6 +315,33 @@ mod tests {
     use super::*;
 
     // jira-integration-AC-4
+    // jira-integration-AC-8
+    #[test]
+    fn only_the_issue_page_edits_are_allowed() {
+        assert_eq!(route("GET", "issue/UAPM-185/transitions").as_deref(), Some("/rest/api/3/issue/UAPM-185/transitions"));
+        assert_eq!(route("POST", "issue/UAPM-185/transitions").as_deref(), Some("/rest/api/3/issue/UAPM-185/transitions"));
+        assert_eq!(route("POST", "issue/UAPM-185/comment").as_deref(), Some("/rest/api/3/issue/UAPM-185/comment"));
+        assert_eq!(route("PUT", "issue/UAPM-185").as_deref(), Some("/rest/api/3/issue/UAPM-185"));
+        assert_eq!(route("PUT", "issue/UAPM-185/assignee").as_deref(), Some("/rest/api/3/issue/UAPM-185/assignee"));
+        assert_eq!(route("GET", "agile/board?projectKeyOrId=UAPM").as_deref(), Some("/rest/agile/1.0/board?projectKeyOrId=UAPM"));
+        assert_eq!(route("GET", "agile/board/12/sprint?state=active,future").as_deref(), Some("/rest/agile/1.0/board/12/sprint?state=active,future"));
+        assert_eq!(route("POST", "agile/sprint/42/issue").as_deref(), Some("/rest/agile/1.0/sprint/42/issue"));
+        assert_eq!(route("GET", "user/assignable/search?issueKey=UAPM-185&query=ana").as_deref(), Some("/rest/api/3/user/assignable/search?issueKey=UAPM-185&query=ana"));
+        for (m, p) in [
+            ("DELETE", "issue/UAPM-185"),
+            ("PUT", "issue/UAPM-185?notifyUsers=false"),
+            ("POST", "issue"),
+            ("POST", "issue/UAPM-185/attachments"),
+            ("PUT", "user"),
+            ("POST", "agile/sprint/x/issue"),
+            ("GET", "agile/board/12/issue"),
+            ("POST", "issue/../user"),
+            ("GET", "user/search?query=a"),
+        ] {
+            assert!(route(m, p).is_none(), "{m} {p}");
+        }
+    }
+
     #[test]
     fn only_atlassian_sites_and_read_paths() {
         assert!(valid_site("acme.atlassian.net"));

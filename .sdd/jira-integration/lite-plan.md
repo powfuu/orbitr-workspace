@@ -92,3 +92,10 @@ Not testing:
 ### Notes
 - Coverage tooling not configured — 90% gate skipped.
 - Jira Cloud has no public notifications API: the inbox is derived from comments (mentions + activity on your issues).
+
+## Scope change (2026-11-30): editable
+
+- **jira-integration-AC-7**: Sprint filter (current / upcoming / past + one / all) — jiraParse.test.ts.
+- **jira-integration-AC-8**: Backend allows only the issue-page edits (transition, comment, PUT issue fields, assignee, move to sprint) plus reads — jira.rs `only_the_issue_page_edits_are_allowed`.
+- **jira-integration-AC-9**: Comments with @mentions become Jira rich text; sprint / story points fields detected — jiraParse.test.ts.
+- Status, sprint and assignee changes ask for confirmation; points, labels and comments are explicit actions. Reactions: not possible (no public API).
