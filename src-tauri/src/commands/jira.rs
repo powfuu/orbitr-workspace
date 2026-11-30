@@ -61,6 +61,7 @@ fn route(method: &str, path: &str) -> Option<String> {
         ("GET", _) if valid_path(path) => api(path),
         ("GET", ["issue", k, "transitions"]) if valid_key(k) => api(path),
         ("GET", ["user", "assignable", "search"]) if q.starts_with("issueKey=") => api(path),
+        ("GET", ["user", "search"]) if q.starts_with("query=") => api(path),
         ("GET", ["agile", "board"]) if q.starts_with("projectKeyOrId=") => agile(&path[6..]),
         ("GET", ["agile", "board", id, "sprint"]) if num(id) => agile(&path[6..]),
         ("POST", ["issue", k, "transitions" | "comment"]) if valid_key(k) && q.is_empty() => api(path),
@@ -327,6 +328,7 @@ mod tests {
         assert_eq!(route("GET", "agile/board/12/sprint?state=active,future").as_deref(), Some("/rest/agile/1.0/board/12/sprint?state=active,future"));
         assert_eq!(route("POST", "agile/sprint/42/issue").as_deref(), Some("/rest/agile/1.0/sprint/42/issue"));
         assert_eq!(route("GET", "user/assignable/search?issueKey=UAPM-185&query=ana").as_deref(), Some("/rest/api/3/user/assignable/search?issueKey=UAPM-185&query=ana"));
+        assert_eq!(route("GET", "user/search?query=ana").as_deref(), Some("/rest/api/3/user/search?query=ana"));
         for (m, p) in [
             ("DELETE", "issue/UAPM-185"),
             ("PUT", "issue/UAPM-185?notifyUsers=false"),
@@ -336,7 +338,7 @@ mod tests {
             ("POST", "agile/sprint/x/issue"),
             ("GET", "agile/board/12/issue"),
             ("POST", "issue/../user"),
-            ("GET", "user/search?query=a"),
+            ("GET", "user/search?accountId=x"),
         ] {
             assert!(route(m, p).is_none(), "{m} {p}");
         }

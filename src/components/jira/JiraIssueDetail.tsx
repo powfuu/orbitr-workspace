@@ -57,17 +57,10 @@ function Block({ icon: Icon, title, count, action, children }: { icon: typeof Fi
   );
 }
 
-const Field = ({ label, wide, children }: { label: string; wide?: boolean; children: ReactNode }) => (
-  <div className={cn("min-w-0", wide && "col-span-2")}>
-    <div className="mb-0.5 text-[11px] text-faint">{label}</div>
-    <div className="-ml-1.5">{children}</div>
-  </div>
-);
-
-const Meta = ({ label, value }: { label: string; value: string }) => (
-  <div className="min-w-0">
-    <div className="text-[11px] text-faint">{label}</div>
-    <div className="mt-0.5 truncate text-[13px] text-fg">{value || "—"}</div>
+const Prop = ({ label, children }: { label: string; children: ReactNode }) => (
+  <div className="flex min-h-11 items-center gap-4 px-4 py-1.5">
+    <dt className="w-28 shrink-0 text-[12px] text-muted">{label}</dt>
+    <dd className="min-w-0 flex-1">{children}</dd>
   </div>
 );
 
@@ -160,21 +153,22 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
           </div>
           <h1 className="selectable mt-3 font-prose text-[24px] font-semibold leading-tight tracking-tight text-fg">{issue.summary}</h1>
 
-          <div className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 rounded-xl bg-bg px-5 py-4 ring-1 ring-line-soft @lg:grid-cols-4">
-            <Meta label="Type" value={issue.type} />
-            <Meta label="Priority" value={issue.priority} />
-            <Field label="Assignee"><AssigneeMenu issue={issue} done={reload} /></Field>
-            <Meta label="Reporter" value={issue.reporter} />
-            <Field label="Sprint" wide>
+          {/* Properties: one per row, label left, value never cut off. */}
+          <dl className="mt-6 divide-y divide-line-soft rounded-xl bg-bg ring-1 ring-line-soft">
+            <Prop label="Assignee"><AssigneeMenu issue={issue} done={reload} /></Prop>
+            <Prop label="Sprint">
               <span className="flex flex-wrap items-center gap-2">
                 <SprintMenu issue={issue} done={reload} />
                 {issue.sprints[0]?.state === "active" && <span className="rounded-full bg-success/15 px-2 py-px text-[11px] text-success">current</span>}
                 {issue.sprints.length > 1 && <span className="text-[12px] text-faint">carried over from {issue.sprints.slice(1).map((x) => x.name).join(", ")}</span>}
               </span>
-            </Field>
-            <Field label="Story points"><PointsInput issue={issue} done={reload} /></Field>
-            <Field label="Labels" wide><LabelsEditor issue={issue} done={reload} /></Field>
-          </div>
+            </Prop>
+            <Prop label="Story points"><PointsInput issue={issue} done={reload} /></Prop>
+            <Prop label="Labels"><LabelsEditor issue={issue} done={reload} /></Prop>
+            <Prop label="Type"><span className="px-1.5 text-[13px] text-fg">{issue.type || "—"}</span></Prop>
+            <Prop label="Priority"><span className="px-1.5 text-[13px] text-fg">{issue.priority || "—"}</span></Prop>
+            <Prop label="Reporter"><span className="px-1.5 text-[13px] text-fg">{issue.reporter || "—"}</span></Prop>
+          </dl>
 
           <Block icon={FileText} title="Description" action={issue.description && <CopyAction title="Copy description" run={() => navigator.clipboard.writeText(issue.description)} />}>
             {issue.description ? <RichText text={issue.description} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} /> : <p className="text-[13px] italic text-faint">No description.</p>}
@@ -223,7 +217,7 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
                             <CopyAction title="Copy comment" run={() => navigator.clipboard.writeText(`${c.author} (${c.created.slice(0, 10)}): ${c.body}`)} />
                           </span>
                         </div>
-                        <RichText text={c.body} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} />
+                        <RichText text={c.body} attachments={issue.attachments} issueKey={issue.key} onOpenImage={openImage} mentions={c.mentionNames} />
                       </div>
                     </li>
                   );

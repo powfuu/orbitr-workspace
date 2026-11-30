@@ -205,5 +205,11 @@ export async function assignable(key: string, query: string): Promise<JiraUser[]
 }
 export const assign = (key: string, accountId: string | null) => send("PUT", `issue/${key}/assignee`, { accountId });
 
+/** Anyone on the site whose name matches (for @mentions). */
+export async function people(query: string): Promise<JiraUser[]> {
+  const r = await send<{ accountId: string; displayName: string; accountType?: string }[]>("GET", `user/search?query=${encodeURIComponent(query)}&maxResults=20`);
+  return r.filter((u) => u.accountType !== "app").map((u) => ({ accountId: u.accountId, name: u.displayName }));
+}
+
 /** Posts a comment; "@Name" of people picked in the composer become real mentions. */
 export const addComment = (key: string, text: string, people: Record<string, string>) => send("POST", `issue/${key}/comment`, { body: commentToAdf(text, people) });

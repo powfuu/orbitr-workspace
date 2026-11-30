@@ -117,7 +117,15 @@ const NavButton = ({ side, onClick }: { side: "left" | "right"; onClick: () => v
  * Jira text (Markdown from adfToMarkdown) with its "[image: name]" references shown as previews
  * of the matching attachment.
  */
-export function RichText({ text, attachments, issueKey, onOpenImage }: { text: string; attachments: JiraAttachment[]; issueKey: string; onOpenImage: (a: JiraAttachment) => void }) {
+/** Text with its @mentions shown as chips. */
+function withMentions(text: string, mentions: string[], k: string): ReactNode {
+  if (!mentions.length) return text;
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const parts = text.split(new RegExp(`(${[...new Set(mentions)].map(esc).join("|")})`, "g"));
+  return parts.map((p, i) => (mentions.includes(p) ? <span key={`${k}-${i}`} className="rounded-md bg-fg px-1.5 py-px font-medium text-bg">{p}</span> : p));
+}
+
+export function RichText({ text, attachments, issueKey, onOpenImage, mentions = [] }: { text: string; attachments: JiraAttachment[]; issueKey: string; onOpenImage: (a: JiraAttachment) => void; mentions?: string[] }) {
   const parts: ReactNode[] = [];
   const pending: JiraAttachment[] = [];
   let last = 0;
@@ -134,7 +142,7 @@ export function RichText({ text, attachments, issueKey, onOpenImage }: { text: s
     const before = text.slice(last, m.index);
     if (before.trim()) {
       flushImages(m.index!);
-      parts.push(<span key={`t${m.index}`}>{before.replace(/^\n+|\n+$/g, "")}</span>);
+      parts.push(<span key={`t${m.index}`}>{withMentions(before.replace(/^\n+|\n+$/g, ""), mentions, `t${m.index}`)}</span>);
     }
     const a = attachments.find((x) => x.filename === m[1]);
     if (a && isImage(a)) pending.push(a);
@@ -143,6 +151,6 @@ export function RichText({ text, attachments, issueKey, onOpenImage }: { text: s
   }
   flushImages(text.length);
   const rest = text.slice(last).replace(/^\n+/, "");
-  if (rest.trim()) parts.push(<span key="end">{rest}</span>);
+  if (rest.trim()) parts.push(<span key="end">{withMentions(rest, mentions, "end")}</span>);
   return <div className="selectable whitespace-pre-wrap break-words font-prose text-[14px] leading-7 text-fg-2">{parts}</div>;
 }

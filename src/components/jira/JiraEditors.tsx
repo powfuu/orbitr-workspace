@@ -1,13 +1,13 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { AtSign, Check, ChevronDown, Loader2, Plus, Send, UserRound, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { addComment, assign, assignable, moveToSprint, openSprintsOf, setFields, transition, transitions, useJira, type JiraUser, type Transition } from "../../features/jira/jira";
+import { addComment, assign, assignable, moveToSprint, openSprintsOf, people, setFields, transition, transitions, useJira, type JiraUser, type Transition } from "../../features/jira/jira";
 import type { JiraIssue } from "../../features/jira/jiraParse";
 import { toast } from "../../stores/toastStore";
 import { hasMod } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { confirmDialog } from "../ui/ConfirmDialog";
-import { StatusChip, range } from "./JiraBits";
+import { range } from "./JiraBits";
 
 type Done = () => void;
 
@@ -67,7 +67,9 @@ function Popover({ trigger, children, open, setOpen, width = 260 }: { trigger: R
 const item = "flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[13px] text-fg-2 hover:bg-surface hover:text-fg";
 const Loading = () => <div className="flex justify-center py-4 text-faint"><Loader2 size={15} className="animate-spin" /></div>;
 
-/** Status pill that opens the issue's allowed transitions. */
+const dot = (category: string) => (category === "done" ? "bg-success" : category === "indeterminate" ? "bg-[#4c8ef7]" : "bg-faint");
+
+/** Status button that opens the issue's allowed next statuses. */
 export function StatusMenu({ issue, done }: { issue: JiraIssue; done: Done }) {
   const [open, setOpen] = useState(false);
   const [list, setList] = useState<Transition[] | null>(null);
@@ -76,21 +78,30 @@ export function StatusMenu({ issue, done }: { issue: JiraIssue; done: Done }) {
   }, [open, issue.key]);
   const pick = async (t: Transition) => {
     setOpen(false);
-    if (await confirmDialog({ title: "Change status", message: `Move ${issue.key} from "${issue.status}" to "${t.to}"?`, okLabel: t.name, danger: false }))
+    if (await confirmDialog({ title: "Change status", message: `Move ${issue.key} from "${issue.status}" to "${t.to}"?`, okLabel: `Move to ${t.to}`, danger: false }))
       await edit(`${issue.key} → ${t.to}`, () => transition(issue.key, t.id), done);
   };
   return (
-    <Popover open={open} setOpen={setOpen} trigger={
-      <button onClick={() => setOpen(!open)} title="Change status" className="flex items-center gap-1 rounded-full hover:opacity-85">
-        <StatusChip status={issue.status} category={issue.statusCategory} />
-        <ChevronDown size={13} className="text-muted" />
+    <Popover open={open} setOpen={setOpen} width={300} trigger={
+      <button onClick={() => setOpen(!open)} title="Change status" className={cn("flex h-8 items-center gap-2 rounded-lg px-3 text-[13px] font-medium ring-1 transition-colors", open ? "bg-surface text-fg ring-fg/30" : "bg-bg text-fg ring-line hover:bg-surface")}>
+        <span className={cn("size-2 rounded-full", dot(issue.statusCategory))} />
+        {issue.status}
+        <ChevronDown size={14} className={cn("text-muted transition-transform", open && "rotate-180")} />
       </button>
     }>
-      <div className="px-2.5 pb-1 pt-1.5 text-[11px] text-faint">Move to</div>
-      {!list ? <Loading /> : list.length === 0 ? <div className="px-2.5 py-3 text-[12px] text-muted">No transitions available.</div> : list.map((t) => (
-        <button key={t.id} onClick={() => void pick(t)} className={item}>
-          <StatusChip status={t.to} category={t.category} />
-          {t.name !== t.to && <span className="truncate text-[12px] text-faint">{t.name}</span>}
+      <div className="flex items-center gap-2 border-b border-line-soft px-3 pb-2.5 pt-2 text-[12px] text-muted">
+        <span className={cn("size-2 rounded-full", dot(issue.statusCategory))} />
+        Now <span className="font-medium text-fg">{issue.status}</span>
+      </div>
+      <div className="px-3 pb-1 pt-2.5 text-[11px] font-medium uppercase tracking-wide text-faint">Move to</div>
+      {!list ? <Loading /> : list.length === 0 ? <div className="px-3 py-3 text-[12.5px] text-muted">No other status is available from here.</div> : list.filter((t) => t.to !== issue.status).map((t) => (
+        <button key={t.id} onClick={() => void pick(t)} className="group flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left hover:bg-surface">
+          <span className={cn("size-2 shrink-0 rounded-full", dot(t.category))} />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[13px] font-medium text-fg">{t.to}</span>
+            {t.name !== t.to && <span className="block text-[11.5px] text-faint">{t.name}</span>}
+          </span>
+          <ChevronDown size={13} className="-rotate-90 text-faint opacity-0 transition-opacity group-hover:opacity-100" />
         </button>
       ))}
     </Popover>
@@ -239,84 +250,134 @@ export function AssigneeMenu({ issue, done }: { issue: JiraIssue; done: Done }) 
   );
 }
 
-/** New comment with @mentions (type @ and a name, pick from the list). ⌘↵ sends. */
+const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
+
+/** People already on the issue (assignee, reporter, commenters): the first @ suggestions. */
+function issuePeople(issue: JiraIssue): JiraUser[] {
+  const out = new Map<string, string>();
+  if (issue.assigneeId) out.set(issue.assigneeId, issue.assignee);
+  for (const c of [...issue.comments].reverse()) if (c.authorId) out.set(c.authorId, c.author);
+  return [...out].map(([accountId, name]) => ({ accountId, name }));
+}
+
+/** New comment with @mentions (type @ and a name, ↑↓ and ↵ to pick). ⌘↵ sends. */
 export function CommentComposer({ issue, done }: { issue: JiraIssue; done: Done }) {
+  const me = useJira((s) => s.me);
   const [text, setText] = useState("");
-  const [people, setPeople] = useState<Record<string, string>>({});
+  const [picked, setPicked] = useState<Record<string, string>>({});
   const [mention, setMention] = useState<{ q: string; at: number } | null>(null);
   const [found, setFound] = useState<JiraUser[]>([]);
+  const [active, setActive] = useState(0);
   const [sending, setSending] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!mention) return setFound([]);
-    const t = window.setTimeout(() => assignable(issue.key, mention.q).then((u) => setFound(u.slice(0, 6)), () => setFound([])), 150);
+    setActive(0);
+    const local = issuePeople(issue).filter((u) => u.name.toLowerCase().includes(mention.q.toLowerCase()));
+    if (mention.q.length < 2) return setFound(local);
+    const t = window.setTimeout(() => {
+      people(mention.q).then((r) => setFound([...local, ...r.filter((u) => !local.some((l) => l.accountId === u.accountId))].slice(0, 8)), () => setFound(local));
+    }, 180);
     return () => window.clearTimeout(t);
-  }, [mention, issue.key]);
+  }, [mention, issue]);
+
+  // Grows with the text (up to ~12 lines).
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 280)}px`;
+  }, [text]);
 
   const onType = (v: string, caret: number) => {
     setText(v);
-    const m = /@([^\s@]{0,30})$/.exec(v.slice(0, caret));
-    setMention(m ? { q: m[1]!, at: caret - m[0].length } : null);
+    const m = /(?:^|\s)@([^\s@]{0,30})$/.exec(v.slice(0, caret));
+    setMention(m ? { q: m[1]!, at: caret - m[1]!.length - 1 } : null);
   };
   const insert = (u: JiraUser) => {
     if (!mention) return;
     const caret = box.current?.selectionStart ?? text.length;
-    const next = `${text.slice(0, mention.at)}@${u.name} ${text.slice(caret)}`;
-    setText(next);
-    setPeople((p) => ({ ...p, [u.name]: u.accountId }));
+    setText(`${text.slice(0, mention.at)}@${u.name} ${text.slice(caret)}`);
+    setPicked((p) => ({ ...p, [u.name]: u.accountId }));
     setMention(null);
     requestAnimationFrame(() => box.current?.focus());
+  };
+  const startMention = () => {
+    const el = box.current;
+    const caret = el?.selectionStart ?? text.length;
+    const pre = text.slice(0, caret);
+    const add = pre && !/\s$/.test(pre) ? " @" : "@";
+    const v = pre + add + text.slice(caret);
+    setText(v);
+    setMention({ q: "", at: caret + add.length - 1 });
+    requestAnimationFrame(() => {
+      el?.focus();
+      el?.setSelectionRange(caret + add.length, caret + add.length);
+    });
   };
   const send = async () => {
     if (!text.trim() || sending) return;
     setSending(true);
-    const ok = await edit("Comment posted", () => addComment(issue.key, text, people), done);
+    const ok = await edit("Comment posted", () => addComment(issue.key, text, picked), done);
     if (ok) {
       setText("");
-      setPeople({});
+      setPicked({});
     }
     setSending(false);
   };
+  const chosen = Object.keys(picked).filter((n) => text.includes(`@${n}`));
 
   return (
-    <div className="relative mt-5 rounded-xl bg-bg ring-1 ring-line-soft focus-within:ring-fg/30">
-      <textarea
-        ref={box}
-        value={text}
-        onChange={(e) => onType(e.target.value, e.target.selectionStart)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && hasMod(e)) {
-            e.preventDefault();
-            void send();
-          } else if (e.key === "Enter" && mention && found[0]) {
-            e.preventDefault();
-            insert(found[0]);
-          } else if (e.key === "Escape" && mention) {
-            e.stopPropagation();
-            setMention(null);
-          }
-        }}
-        rows={3}
-        placeholder="Write a comment… type @ to mention someone"
-        className="block w-full resize-none bg-transparent px-4 pt-3 font-prose text-[14px] leading-relaxed text-fg outline-none placeholder:text-faint"
-      />
-      <AnimatePresence>
-        {mention && found.length > 0 && (
-          <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} className="absolute bottom-full left-3 z-20 mb-1 w-64 rounded-xl bg-bg-2 p-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.7)] ring-1 ring-line">
-            {found.map((u, i) => (
-              <button key={u.accountId} onMouseDown={(e) => (e.preventDefault(), insert(u))} className={cn(item, i === 0 && "bg-surface")}>
-                <AtSign size={12} className="text-muted" /> {u.name}
-              </button>
-            ))}
-          </motion.div>
+    <div className="mt-6 flex gap-3">
+      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-fg text-[11px] font-semibold text-bg">{me ? initials(me.name) : "?"}</span>
+      <div className="relative min-w-0 flex-1 rounded-xl bg-bg ring-1 ring-line transition-shadow focus-within:ring-fg/40 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-fg)_6%,transparent)]">
+        <textarea
+          ref={box}
+          value={text}
+          onChange={(e) => onType(e.target.value, e.target.selectionStart)}
+          onKeyDown={(e) => {
+            if (mention && found.length) {
+              if (e.key === "ArrowDown") return e.preventDefault(), setActive((a) => (a + 1) % found.length);
+              if (e.key === "ArrowUp") return e.preventDefault(), setActive((a) => (a - 1 + found.length) % found.length);
+              if (e.key === "Enter" || e.key === "Tab") return e.preventDefault(), insert(found[active]!);
+            }
+            if (e.key === "Escape" && mention) return e.stopPropagation(), setMention(null);
+            if (e.key === "Enter" && hasMod(e)) return e.preventDefault(), void send();
+          }}
+          rows={2}
+          placeholder="Add a comment…"
+          className="block min-h-[64px] w-full resize-none bg-transparent px-4 pt-3.5 font-prose text-[14px] leading-relaxed text-fg outline-none placeholder:text-faint"
+        />
+        <AnimatePresence>
+          {mention && found.length > 0 && (
+            <motion.div initial={{ opacity: 0, y: 6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }} className="absolute bottom-full left-2 z-20 mb-2 w-80 overflow-hidden rounded-xl bg-bg-2 shadow-[0_20px_56px_-12px_rgba(0,0,0,0.75)] ring-1 ring-line">
+              <div className="border-b border-line-soft px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-faint">{mention.q ? `People matching “${mention.q}”` : "People on this issue"}</div>
+              <div className="p-1">
+                {found.map((u, i) => (
+                  <button key={u.accountId} onMouseEnter={() => setActive(i)} onMouseDown={(e) => (e.preventDefault(), insert(u))} className={cn("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left", i === active ? "bg-fg text-bg" : "text-fg-2")}>
+                    <span className={cn("grid size-7 shrink-0 place-items-center rounded-full text-[10.5px] font-semibold", i === active ? "bg-bg text-fg" : "bg-surface-2 text-fg-2")}>{initials(u.name)}</span>
+                    <span className="truncate text-[13px] font-medium">{u.name}</span>
+                  </button>
+                ))}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+        {chosen.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 px-3.5 pb-1">
+            {chosen.map((n) => <span key={n} className="flex items-center gap-1 rounded-full bg-fg px-2 py-0.5 text-[11.5px] font-medium text-bg"><AtSign size={11} /> {n}</span>)}
+          </div>
         )}
-      </AnimatePresence>
-      <div className="flex items-center justify-between px-3 pb-2.5 pt-1">
-        <span className="text-[11.5px] text-faint">{text.trim() ? "⌘↵ to send" : "Posted to Jira as you"}</span>
-        <button onClick={() => void send()} disabled={!text.trim() || sending} className="flex h-8 items-center gap-1.5 rounded-lg bg-fg px-3.5 text-[12.5px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
-          {sending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Comment
-        </button>
+        <div className="flex items-center gap-2 border-t border-line-soft px-2.5 py-2">
+          <button onClick={startMention} title="Mention someone" className="flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-muted hover:bg-surface hover:text-fg">
+            <AtSign size={13} /> Mention
+          </button>
+          <span className="ml-auto text-[11.5px] text-faint">{text.trim() ? "⌘↵ to send" : "Posted to Jira as you"}</span>
+          <button onClick={() => void send()} disabled={!text.trim() || sending} className="flex h-8 items-center gap-1.5 rounded-lg bg-fg px-3.5 text-[12.5px] font-medium text-bg transition hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
+            {sending ? <Loader2 size={13} className="animate-spin" /> : <Send size={13} />} Comment
+          </button>
+        </div>
       </div>
     </div>
   );

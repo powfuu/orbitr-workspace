@@ -6,6 +6,8 @@ export interface JiraComment {
   authorId: string;
   /** Account ids mentioned in the comment. */
   mentions: string[];
+  /** Their names as written ("@Ana Pérez"), to highlight them. */
+  mentionNames: string[];
   created: string;
   body: string;
 }
@@ -159,11 +161,11 @@ export function adfToMarkdown(doc: unknown): string {
 }
 
 /** Account ids of every @mention in a rich-text document. */
-function mentionsIn(doc: unknown): string[] {
+function mentionsIn(doc: unknown, attr: "id" | "text" = "id"): string[] {
   const out: string[] = [];
   const walk = (n?: Node) => {
     if (!n || typeof n !== "object") return;
-    if (n.type === "mention" && n.attrs?.id) out.push(String(n.attrs.id));
+    if (n.type === "mention" && n.attrs?.[attr]) out.push(String(n.attrs[attr]));
     n.content?.forEach(walk);
   };
   walk(doc as Node);
@@ -195,6 +197,7 @@ export function parseIssue(raw: Raw, site: string, sprintField?: string, pointsF
       author: c.author?.displayName ?? "",
       authorId: c.author?.accountId ?? "",
       mentions: mentionsIn(c.body),
+      mentionNames: mentionsIn(c.body, "text"),
       created: c.created ?? "",
       body: adfToMarkdown(c.body),
     })),
