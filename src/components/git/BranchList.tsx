@@ -25,7 +25,10 @@ function groupByPrefix(branches: Branch[]) {
 
 /** Local branches: one line each, sync badges, a direct pull/push, and actions on hover. */
 export function BranchList({ repo, branches, current, busy, act }: { repo: string; branches: Branch[]; current: string | null; busy: boolean; act: Act }) {
-  const [hot, setHot] = useState<string | null>(null);
+  const [hovered, setHot] = useState<string | null>(null);
+  // While a branch's right-click menu is open, that row stays highlighted and hover is ignored.
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const hot = menuFor ?? hovered;
   const [renaming, setRenaming] = useState<{ from: string; to: string } | null>(null);
   const collapsed = useLayout((s) => s.collapsedSections);
   const toggle = (key: string) => useLayout.setState((s) => ({ collapsedSections: { ...s.collapsedSections, [key]: !s.collapsedSections[key] } }));
@@ -76,7 +79,7 @@ export function BranchList({ repo, branches, current, busy, act }: { repo: strin
   const row = (b: Branch, short: string): ReactNode => {
     const on = hot === b.name && !renaming;
     return (
-    <ContextMenu key={b.name} items={menu(b)}>
+    <ContextMenu key={b.name} items={menu(b)} onOpenChange={(open) => setMenuFor((m) => (open ? b.name : m === b.name ? null : m))}>
     <div
       onMouseEnter={() => setHot(b.name)}
       onFocus={() => setHot(b.name)}
@@ -85,7 +88,7 @@ export function BranchList({ repo, branches, current, busy, act }: { repo: strin
       className={cn(
         "group relative flex h-9 items-center gap-2 pr-2 transition-colors duration-100",
         short === b.name ? "pl-3" : "pl-8",
-        on ? "bg-fg text-bg" : b.current && "bg-surface-2",
+        on && "bg-fg text-bg",
       )}
     >
       {b.current && <span className={cn("absolute inset-y-0 left-0 w-[3px]", on ? "bg-bg" : "bg-fg")} />}

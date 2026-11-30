@@ -11,8 +11,10 @@ export interface MenuItem {
 }
 
 /** Wraps children; right-click opens a positioned menu. */
-export function ContextMenu({ items, children }: { items: MenuItem[]; children: ReactNode }) {
+export function ContextMenu({ items, children, onOpenChange }: { items: MenuItem[]; children: ReactNode; onOpenChange?: (open: boolean) => void }) {
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => onOpenChange?.(!!pos), [!!pos]);
 
   useEffect(() => {
     if (!pos) return;
