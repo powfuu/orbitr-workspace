@@ -154,6 +154,7 @@ pub async fn jira_connect(site: String, email: String, token: String) -> Result<
 #[tauri::command]
 pub fn jira_disconnect(site: String, email: String) {
     keychain::delete(&account(&site, &email));
+    keychain::delete(&session_account(&site, &email));
 }
 
 #[tauri::command]
@@ -195,7 +196,78 @@ pub async fn jira_send(site: String, email: String, method: String, path: String
     let Some(p) = route(&method, &path) else { return Err(format!("{method} {path} not allowed")) };
     let body = body.map(|b| serde_json::from_str::<serde_json::Value>(&b).map_err(|e| e.to_string())).transpose()?;
     let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
-    send(&site, &email, &token, m, &format!("https://{site}{p}"), body).await?.text().await.map_err(|e| e.to_string())
+    let url = format!("https://{site}{p}");
+    if p.starts_with("/gateway/api/reactions/") {
+        return send_web(&site, &email, m, &url, body).await;
+    }
+    send(&site, &email, &token, m, &url, body).await?.text().await.map_err(|e| e.to_string())
+}
+
+const SESSION_COOKIE: &str = "tenant.session.token";
+fn session_account(site: &str, email: &str) -> String {
+    format!("web {email} {site}")
+}
+
+/// Reactions only accept Jira's web session (an API token gets 401), so they go with the session
+/// cookie saved by `jira_web_login`.
+async fn send_web(site: &str, email: &str, method: reqwest::Method, url: &str, body: Option<serde_json::Value>) -> Result<String, String> {
+    let Some(session) = keychain::get(&session_account(site, email)) else { return Err("needs web sign-in".into()) };
+    let mut req = reqwest::Client::new()
+        .request(method, url)
+        .header("Cookie", format!("{SESSION_COOKIE}={session}"))
+        .header("Accept", "application/json")
+        .header("Origin", format!("https://{site}"))
+        .header("User-Agent", "orbitr-workspace")
+        .timeout(std::time::Duration::from_secs(20));
+    if let Some(b) = body {
+        req = req.json(&b);
+    }
+    let res = req.send().await.map_err(|e| e.to_string())?;
+    match res.status().as_u16() {
+        200..=299 => res.text().await.map_err(|e| e.to_string()),
+        401 | 403 => {
+            keychain::delete(&session_account(site, email));
+            Err("needs web sign-in".into())
+        }
+        s => Err(format!("Jira answered {s}: {}", res.text().await.unwrap_or_default().chars().take(300).collect::<String>())),
+    }
+}
+
+/// Opens Jira's own sign-in in an Orbitr window (you type your credentials there, Orbitr never
+/// sees them). Once signed in, only the session cookie is kept in the Keychain, for likes.
+#[tauri::command]
+pub async fn jira_web_login(app: tauri::AppHandle, site: String, email: String) -> Result<(), String> {
+    use tauri::Manager;
+    if !valid_site(&site) {
+        return Err("bad site".into());
+    }
+    const LABEL: &str = "jira-web-login";
+    let url = tauri::Url::parse(&format!("https://{site}/jira")).map_err(|e| e.to_string())?;
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.set_focus();
+    } else {
+        tauri::WebviewWindowBuilder::new(&app, LABEL, tauri::WebviewUrl::External(url))
+            .title("Sign in to Jira — for likes")
+            .inner_size(520.0, 760.0)
+            .build()
+            .map_err(|e| e.to_string())?;
+    }
+    let site_url = tauri::Url::parse(&format!("https://{site}/")).map_err(|e| e.to_string())?;
+    // Wait (up to 10 min) for the session cookie, or for the window to be closed.
+    tauri::async_runtime::spawn_blocking(move || {
+        for _ in 0..400 {
+            std::thread::sleep(std::time::Duration::from_millis(1500));
+            let Some(w) = app.get_webview_window(LABEL) else { return Err("sign-in window closed".to_string()) };
+            if let Some(c) = w.cookies_for_url(site_url.clone()).ok().and_then(|cs| cs.into_iter().find(|c| c.name() == SESSION_COOKIE)) {
+                keychain::set(&session_account(&site, &email), c.value())?;
+                let _ = w.close();
+                return Ok(());
+            }
+        }
+        Err("timed out".into())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 /// An attachment as a data: URL (images shown inline). Capped at 10 MB.

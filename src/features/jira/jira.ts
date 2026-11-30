@@ -275,8 +275,8 @@ export async function loadReactions(issue: JiraIssue): Promise<Record<string, Re
         remember(n);
         return r;
       }
-    } catch {
-      /* next shape */
+    } catch (e) {
+      if (needsWebSignIn(e)) throw e;
     }
   }
   return {};
@@ -284,6 +284,8 @@ export async function loadReactions(issue: JiraIssue): Promise<Record<string, Re
 
 /** Adds or removes your reaction; returns the comment's reactions afterwards. */
 export async function toggleReaction(issue: JiraIssue, commentId: string, emojiId: string, on: boolean): Promise<Reaction[]> {
+  // First time (or right after signing in): work out the comment id format from existing reactions.
+  if (shape === null) await loadReactions(issue);
   const c = await cloudId();
   const s = SHAPES[shape ?? 0]!;
   const ari = s.ari(c, issue, commentId);
@@ -294,3 +296,7 @@ export async function toggleReaction(issue: JiraIssue, commentId: string, emojiI
   if (shape === null) remember(0);
   return toReactions(res?.reactions);
 }
+
+/** Opens Jira's own sign-in in an Orbitr window; resolves once the web session is saved (for likes). */
+export const webSignIn = () => invoke("jira_web_login", creds());
+export const needsWebSignIn = (e: unknown) => /needs web sign-in/.test(String(e));
