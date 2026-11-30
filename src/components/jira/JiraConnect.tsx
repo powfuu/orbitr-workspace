@@ -8,13 +8,14 @@ const TOKEN_PAGE = "https://id.atlassian.com/manage-profile/security/api-tokens"
 
 function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
-    <label className="block">
-      <span className="mb-1.5 flex items-baseline justify-between font-mono text-[11px] text-muted">
-        {label}
+    <div>
+      {/* Not a <label>: a link inside one doesn't receive its click. */}
+      <div className="mb-1.5 flex items-baseline justify-between font-mono text-[11px] text-muted">
+        <span>{label}</span>
         {hint}
-      </span>
+      </div>
       {children}
-    </label>
+    </div>
   );
 }
 
@@ -74,20 +75,20 @@ export function JiraConnect() {
           <Field
             label="API token"
             hint={
-              <button type="button" onClick={() => void openUrl(TOKEN_PAGE)} className="flex items-center gap-0.5 text-fg-2 hover:text-fg">
+              <button type="button" onClick={() => void openUrl(TOKEN_PAGE).catch((e) => setError(`Couldn't open the browser: ${String(e)}`))} className="flex items-center gap-0.5 text-fg-2 hover:text-fg">
                 create one <ArrowUpRight size={11} />
               </button>
             }
           >
-            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" autoFocus />
+            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" autoFocus aria-label="API token" />
           </Field>
           {manual && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="space-y-4 overflow-hidden">
           <Field label="Site">
-            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="yourcompany.atlassian.net" spellCheck={false} />
+            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="yourcompany.atlassian.net" spellCheck={false} aria-label="Jira site" />
           </Field>
           <Field label="Email">
-            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} />
+            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} aria-label="Jira email" />
           </Field>
             </motion.div>
           )}
