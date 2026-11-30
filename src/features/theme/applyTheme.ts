@@ -12,15 +12,40 @@ export const onThemeChange = (fn: (t: ThemeDef) => void) => {
   return () => listeners.delete(fn);
 };
 
+/** Mixes two #rrggbb colours: t = 0 → a, 1 → b. */
+function mix(a: string, b: string, t: number) {
+  const n = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
+  return "#" + [0, 1, 2].map((i) => Math.round(n(a, i) + (n(b, i) - n(a, i)) * t).toString(16).padStart(2, "0")).join("");
+}
+
+/**
+ * Light themes read as white, not grey: page and cards are white (cards keep a whisper of the
+ * theme's tint), and hover/raised fills stay light but visible. Lines keep the theme's hue.
+ */
+export function whiten(c: ThemeDef["colors"]): ThemeDef["colors"] {
+  const W = "#ffffff";
+  return {
+    ...c,
+    bg: mix(c.bg, W, 0.7),
+    "bg-2": W,
+    surface: mix(c["surface-2"], W, 0.55),
+    "surface-2": mix(c["surface-2"], W, 0.2),
+    line: mix(c.line, W, 0.15),
+    "line-soft": mix(c.line, W, 0.5),
+    term: W,
+  };
+}
+
 /** Writes the theme's tokens onto :root (Tailwind utilities read them), the window background and terminals. */
 function apply(t: ThemeDef) {
   current = t;
   const root = document.documentElement;
-  for (const [k, v] of Object.entries(t.colors)) root.style.setProperty(`--color-${k}`, v);
+  const colors = t.mode === "light" ? whiten(t.colors) : t.colors;
+  for (const [k, v] of Object.entries(colors)) root.style.setProperty(`--color-${k}`, v);
   root.style.colorScheme = t.mode;
   root.dataset.theme = t.id;
   root.classList.toggle("dark", t.mode === "dark");
-  if (isTauri) void getCurrentWindow().setBackgroundColor(t.colors.bg).catch(() => undefined);
+  if (isTauri) void getCurrentWindow().setBackgroundColor(colors.bg).catch(() => undefined);
   listeners.forEach((fn) => fn(t));
 }
 

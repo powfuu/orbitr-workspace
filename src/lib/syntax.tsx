@@ -1,25 +1,25 @@
 import type { ReactNode } from "react";
 
-/** One Dark palette for code (diff viewers). */
+/** Code colours: One Dark on dark themes, a high-contrast light palette on light ones (styles/index.css). */
 export const ONE_DARK = {
-  // The background follows the app theme (Midnight → black, Ocean → navy…); only the code colours are One Dark.
+  // The background follows the app theme (Midnight → black, Ocean → navy…).
   bg: "var(--color-term)",
-  text: "#abb2bf",
-  comment: "#7f848e",
-  keyword: "#c678dd",
-  string: "#98c379",
-  number: "#d19a66",
-  tag: "#e06c75",
-  attr: "#d19a66",
-  fn: "#61afef",
-  type: "#e5c07b",
-  punct: "#abb2bf",
-  addBg: "rgba(152,195,121,0.13)",
-  delBg: "rgba(224,108,117,0.13)",
-  add: "#98c379",
-  del: "#e06c75",
-  hunk: "#61afef",
-  gutter: "#4b5263",
+  text: "var(--code-text)",
+  comment: "var(--code-comment)",
+  keyword: "var(--code-keyword)",
+  string: "var(--code-string)",
+  number: "var(--code-number)",
+  tag: "var(--code-tag)",
+  attr: "var(--code-attr)",
+  fn: "var(--code-fn)",
+  type: "var(--code-type)",
+  punct: "var(--code-punct)",
+  addBg: "var(--code-addBg)",
+  delBg: "var(--code-delBg)",
+  add: "var(--code-add)",
+  del: "var(--code-del)",
+  hunk: "var(--code-hunk)",
+  gutter: "var(--code-gutter)",
 };
 
 const KEYWORDS = new Set(

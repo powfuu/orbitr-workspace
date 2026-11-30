@@ -120,7 +120,7 @@ function theme(id: string, name: string, mode: "dark" | "light", ui: Ui, ansi: A
   return {
     id, name, mode,
     colors: { bg, "bg-2": bg2, surface, "surface-2": surface2, line, "line-soft": lineSoft, fg, "fg-2": fg2, muted, faint, accent, success, warning, error, term: bg },
-    terminal: term(palette, bg, fg, accent, `${accent}40`),
+    terminal: term(palette, mode === "light" ? "#ffffff" : bg, fg, accent, `${accent}40`),
   };
 }
 

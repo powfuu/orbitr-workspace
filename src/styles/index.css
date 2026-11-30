@@ -88,3 +88,17 @@ body {
 /* Scrollable strips without a visible scrollbar (WebKit ignores scrollbar-width). */
 .no-scrollbar { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar { display: none; }
+
+/* Code / diff colours. Dark: One Dark. Light: GitHub-light-like, saturated enough to read on white. */
+:root {
+  --code-text: #abb2bf; --code-comment: #7f848e; --code-keyword: #c678dd; --code-string: #98c379;
+  --code-number: #d19a66; --code-tag: #e06c75; --code-attr: #d19a66; --code-fn: #61afef;
+  --code-type: #e5c07b; --code-punct: #abb2bf; --code-addBg: rgba(152,195,121,0.13); --code-delBg: rgba(224,108,117,0.13);
+  --code-add: #98c379; --code-del: #e06c75; --code-hunk: #61afef; --code-gutter: #4b5263;
+}
+:root:not(.dark) {
+  --code-text: #1f2328; --code-comment: #6e7781; --code-keyword: #cf222e; --code-string: #0a3069;
+  --code-number: #0550ae; --code-tag: #116329; --code-attr: #953800; --code-fn: #8250df;
+  --code-type: #953800; --code-punct: #1f2328; --code-addBg: #dafbe1; --code-delBg: #ffebe9;
+  --code-add: #1a7f37; --code-del: #cf222e; --code-hunk: #0969da; --code-gutter: #8c959f;
+}

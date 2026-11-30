@@ -37,6 +37,9 @@ const fontsReady = document.fonts.load('13px "JetBrains Mono"').catch(() => unde
 
 const optionsFrom = (s: Settings) => ({
   theme: currentTheme().terminal,
+  // Light themes: agents (Claude Code…) assume a dark terminal — pale and dimmed text would vanish
+  // on white. xterm darkens any colour below this contrast against its background.
+  minimumContrastRatio: currentTheme().mode === "light" ? 4.5 : 1,
   fontFamily: terminalFontFamily(s.terminalFont),
   fontSize: s.terminalFontSize,
   cursorStyle: s.cursorStyle,
