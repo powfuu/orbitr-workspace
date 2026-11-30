@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { ArrowUpRight, KeyRound, Loader2, Lock, Ticket } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import { cleanSite, connect, connectWithToken, useJira } from "../../features/jira/jira";
+import { cleanSite, connect, useJira } from "../../features/jira/jira";
 
 const TOKEN_PAGE = "https://id.atlassian.com/manage-profile/security/api-tokens";
 
@@ -29,23 +29,21 @@ export function JiraConnect() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Site + email only appear when Orbitr couldn't work them out from the token.
-  const [manual, setManual] = useState(false);
-  const ready = token.trim().length > 10 && (!manual || (/\.atlassian\.net$/.test(cleanSite(site)) && email.includes("@")));
+  const siteOk = /^[a-z0-9-]+\.atlassian\.net$/.test(cleanSite(site));
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const tokenOk = token.trim().length > 10;
+  const ready = siteOk && emailOk && tokenOk;
+  // Says what's still missing instead of leaving a silently disabled button.
+  const missing = !site.trim() ? "your Jira site" : !siteOk ? "a site ending in .atlassian.net" : !emailOk ? "your Jira email" : !tokenOk ? "the API token" : null;
 
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true);
     setError(null);
     try {
-      if (manual) await connect(site, email, token);
-      else await connectWithToken(token);
+      await connect(site, email, token);
     } catch (e) {
-      const msg = String(e);
-      if (!manual && /not found/i.test(msg)) {
-        setManual(true);
-        setError("Couldn't find your Jira site with this token. Add your site and Jira email below.");
-      } else setError(msg);
+      setError(String(e));
     } finally {
       setBusy(false);
     }
@@ -72,6 +70,12 @@ export function JiraConnect() {
         </p>
 
         <div className="mt-6 space-y-4">
+          <Field label="Site">
+            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} onBlur={() => site.trim() && setSite(cleanSite(site))} placeholder="yourcompany.atlassian.net" spellCheck={false} autoFocus aria-label="Jira site" />
+          </Field>
+          <Field label="Email">
+            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} aria-label="Jira email" />
+          </Field>
           <Field
             label="API token"
             hint={
@@ -80,18 +84,8 @@ export function JiraConnect() {
               </button>
             }
           >
-            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" autoFocus aria-label="API token" />
+            <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Atlassian API token" type="password" autoComplete="off" aria-label="API token" />
           </Field>
-          {manual && (
-            <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="space-y-4 overflow-hidden">
-          <Field label="Site">
-            <input className={input} value={site} onChange={(e) => setSite(e.target.value)} placeholder="yourcompany.atlassian.net" spellCheck={false} aria-label="Jira site" />
-          </Field>
-          <Field label="Email">
-            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} aria-label="Jira email" />
-          </Field>
-            </motion.div>
-          )}
         </div>
 
         {error && (
@@ -108,6 +102,7 @@ export function JiraConnect() {
           {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
           {busy ? "Checking…" : "Connect"}
         </button>
+        {!busy && missing && (site || email || token) && <div className="mt-2 text-center text-[11.5px] text-muted">Add {missing} to continue.</div>}
         <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-faint">
           <Lock size={11} /> The token is stored in your macOS Keychain, never on disk.
         </div>

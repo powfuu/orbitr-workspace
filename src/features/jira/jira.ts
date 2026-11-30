@@ -45,18 +45,13 @@ const creds = () => {
 const get = async <T,>(path: string) => JSON.parse(await invoke<string>("jira_get", { ...creds(), path })) as T;
 
 /** Normalises what people paste: "https://acme.atlassian.net/jira/…" → "acme.atlassian.net". */
-export const cleanSite = (s: string) => s.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0] ?? "";
-
-/**
- * Connects with just a token: Orbitr finds your email (git config) and site (email domain, remotes).
- * Throws "not found" when it can't — then ask for site and email.
- */
-export async function connectWithToken(token: string) {
-  const repos = Object.values(useWorkspaces.getState().projects).map((p) => p.path);
-  const { site, email } = useJira.getState();
-  const found = await invoke<{ site: string; email: string }>("jira_discover", { token: token.trim(), repos, knownSite: site || null, knownEmail: email || null });
-  await finishConnect(found.site, found.email);
-}
+export const cleanSite = (s: string) => {
+  const host = s.trim().toLowerCase().replace(/^https?:\/\//, "").split("/")[0] ?? "";
+  // "acme" → "acme.atlassian.net"; a mistyped ending ("acme.atlassian.ne") is completed too.
+  if (!host) return "";
+  const name = host.split(".")[0]!;
+  return host.endsWith(".atlassian.net") ? host : `${name}.atlassian.net`;
+};
 
 export async function connect(site: string, email: string, token: string) {
   site = cleanSite(site);
