@@ -198,11 +198,13 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
           )}
 
           <Block icon={MessageSquare} title="Comments" count={issue.comments.length}>
+            {/* Newest first, so the box to reply sits on top. */}
+            <div className="mb-6"><CommentComposer issue={issue} done={reload} /></div>
             {issue.comments.length === 0 ? (
               <p className="text-[13px] italic text-faint">No comments yet.</p>
             ) : (
               <ol className="space-y-5">
-                {issue.comments.map((c) => {
+                {[...issue.comments].reverse().map((c) => {
                   // Same dark card for everyone; a small tag marks mentions of you.
                   const mentionsMe = !!me && c.mentions.includes(me.accountId);
                   return (
@@ -224,7 +226,6 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
                 })}
               </ol>
             )}
-            <CommentComposer issue={issue} done={reload} />
           </Block>
         </motion.article>
       )}

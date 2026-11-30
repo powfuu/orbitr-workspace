@@ -329,7 +329,7 @@ export function CommentComposer({ issue, done }: { issue: JiraIssue; done: Done 
   const chosen = Object.keys(picked).filter((n) => text.includes(`@${n}`));
 
   return (
-    <div className="mt-6 flex gap-3">
+    <div className="flex gap-3">
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-fg text-[11px] font-semibold text-bg">{me ? initials(me.name) : "?"}</span>
       <div className="relative min-w-0 flex-1 rounded-xl bg-bg ring-1 ring-line transition-shadow focus-within:ring-fg/40 focus-within:shadow-[0_0_0_4px_color-mix(in_srgb,var(--color-fg)_6%,transparent)]">
         <textarea
@@ -351,7 +351,7 @@ export function CommentComposer({ issue, done }: { issue: JiraIssue; done: Done 
         />
         <AnimatePresence>
           {mention && found.length > 0 && (
-            <motion.div initial={{ opacity: 0, y: 6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: 6 }} transition={{ duration: 0.14 }} className="absolute bottom-full left-2 z-20 mb-2 w-80 overflow-hidden rounded-xl bg-bg-2 shadow-[0_20px_56px_-12px_rgba(0,0,0,0.75)] ring-1 ring-line">
+            <motion.div initial={{ opacity: 0, y: -6, scale: 0.98 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -6 }} transition={{ duration: 0.14 }} className="absolute left-2 top-full z-20 mt-2 w-80 overflow-hidden rounded-xl bg-bg-2 shadow-[0_20px_56px_-12px_rgba(0,0,0,0.75)] ring-1 ring-line">
               <div className="border-b border-line-soft px-3 py-2 text-[11px] font-medium uppercase tracking-wide text-faint">{mention.q ? `People matching “${mention.q}”` : "People on this issue"}</div>
               <div className="p-1">
                 {found.map((u, i) => (
