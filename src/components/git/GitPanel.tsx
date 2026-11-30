@@ -1,7 +1,7 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowDown, ArrowUp, Check, Columns2, FileCode2, GitBranch, GitCommitHorizontal, Loader2, Minus, Plus, RefreshCw } from "lucide-react";
 import { openInEditor, openVimDiff, projectIdForPath } from "../../features/editors/openInEditor";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { gitService, type Commit, type FileChange } from "../../services/git";
 import { useGit } from "../../features/git/gitStore";
@@ -42,6 +42,11 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
   const [log, setLog] = useState<Commit[]>([]);
   const tab = useGitTabs((t) => t.byPath[path] ?? "changes");
   const setTab = (t: GitTab) => useGitTabs.getState().set(path, t);
+  // Opening Changes puts the cursor in the commit message.
+  const messageBox = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (tab === "changes") messageBox.current?.focus({ preventScroll: true });
+  }, [tab, path]);
   const [openCommit, setOpenCommit] = useState<string | null>(null);
   const showCommit = (hash: string | null) => {
     setOpenCommit(hash);
@@ -258,6 +263,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
           </div>
           <div className="shrink-0 border-t border-line-soft p-3">
             <textarea
+              ref={messageBox}
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyDown={(e) => {

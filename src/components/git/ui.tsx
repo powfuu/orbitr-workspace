@@ -2,13 +2,15 @@ import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 /** Small text button used across the Git views. `danger` asks for a second click. */
-export function GitButton({ children, onClick, disabled, primary, danger, title }: {
+export function GitButton({ children, onClick, disabled, primary, danger, title, onLight }: {
   children: ReactNode;
   onClick: () => void;
   disabled?: boolean;
   primary?: boolean;
   danger?: boolean;
   title?: string;
+  /** On a light (hovered) row: dark outline instead of the light one. */
+  onLight?: boolean;
 }) {
   const [armed, setArmed] = useState(false);
   useEffect(() => {
@@ -29,7 +31,7 @@ export function GitButton({ children, onClick, disabled, primary, danger, title 
       }}
       className={cn(
         "flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded px-2 text-[11px] transition-colors disabled:opacity-40",
-        armed ? "bg-error text-white" : primary ? "bg-fg text-bg hover:bg-fg/85" : danger ? "text-error ring-1 ring-error/40 hover:bg-error/10" : "text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg",
+        armed ? "bg-error text-white" : primary ? "bg-fg text-bg hover:bg-fg/85" : danger ? "text-error ring-1 ring-error/40 hover:bg-error/10" : onLight ? "font-medium text-bg ring-1 ring-bg/25 hover:bg-bg hover:text-fg" : "text-fg-2 ring-1 ring-line hover:bg-surface hover:text-fg",
       )}
     >
       {armed ? "confirm?" : children}

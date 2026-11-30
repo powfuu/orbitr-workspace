@@ -44,7 +44,7 @@ export function ContextMenu({ items, children }: { items: MenuItem[]; children: 
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, transition: { duration: 0.08 } }}
             transition={{ duration: 0.12, ease: "easeOut" }}
-            style={{ left: pos.x, top: pos.y }}
+            style={{ left: Math.min(pos.x, innerWidth - 220), top: Math.min(pos.y, innerHeight - items.length * 34 - 16) }}
             className="fixed z-50 min-w-44 origin-top-left rounded-lg bg-surface p-1 shadow-pop"
             onPointerDown={(e) => e.stopPropagation()}
           >

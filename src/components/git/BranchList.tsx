@@ -1,4 +1,5 @@
-import { ArrowDown, ArrowUp, ChevronRight, Folder, FolderOpen, GitBranch, GitMerge, Pencil, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, ChevronRight, Folder, FolderOpen, GitBranch, GitMerge, Pencil, Trash2 } from "lucide-react";
+import { ContextMenu, type MenuItem } from "../ui/ContextMenu";
 import { motion } from "framer-motion";
 import { useMemo, useState, type ReactNode } from "react";
 import { branchService, gitMore, type Branch } from "../../services/git";
@@ -62,16 +63,33 @@ export function BranchList({ repo, branches, current, busy, act }: { repo: strin
     );
   };
 
-  const row = (b: Branch, short: string): ReactNode => (
+  const into = current?.split("/").pop();
+  const menu = (b: Branch): MenuItem[] => [
+    ...(!b.current ? [{ label: "Switch to this branch", icon: ArrowRightLeft, onSelect: () => switchTo(b) }] : []),
+    ...(b.upstream ? [{ label: b.behind ? `Pull ${b.behind}` : "Pull", icon: ArrowDown, onSelect: () => pull(b) }] : []),
+    ...(b.ahead > 0 || !b.upstream ? [{ label: b.upstream ? `Push ${b.ahead}` : "Publish", icon: ArrowUp, onSelect: () => push(b) }] : []),
+    ...(!b.current && current ? [{ label: `Merge into ${into}`, icon: GitMerge, onSelect: () => merge(b) }] : []),
+    { label: "Rename", icon: Pencil, onSelect: () => setRenaming({ from: b.name, to: b.name }) },
+    ...(!b.current ? [{ label: "Delete…", icon: Trash2, danger: true, onSelect: () => void remove(b) }] : []),
+  ];
+
+  const row = (b: Branch, short: string): ReactNode => {
+    const on = hot === b.name && !renaming;
+    return (
+    <ContextMenu key={b.name} items={menu(b)}>
     <div
-      key={b.name}
       onMouseEnter={() => setHot(b.name)}
       onFocus={() => setHot(b.name)}
       onDoubleClick={() => switchTo(b)}
       title={b.current ? undefined : "Double-click to switch"}
-      className={cn("group flex h-9 items-center gap-2 pr-2", short === b.name ? "pl-3" : "pl-8", b.current && "bg-surface/50")}
+      className={cn(
+        "group relative flex h-9 items-center gap-2 pr-2 transition-colors duration-100",
+        short === b.name ? "pl-3" : "pl-8",
+        on ? "bg-fg text-bg" : b.current && "bg-surface-2",
+      )}
     >
-      <GitBranch size={13} className={cn("shrink-0", b.current ? "text-accent" : "text-faint")} />
+      {b.current && <span className={cn("absolute inset-y-0 left-0 w-[3px]", on ? "bg-bg" : "bg-fg")} />}
+      <GitBranch size={13} className={cn("shrink-0", on ? "text-bg" : b.current ? "text-fg" : "text-faint")} />
       {renaming?.from === b.name ? (
         <TextInput
           autoFocus
@@ -86,39 +104,41 @@ export function BranchList({ repo, branches, current, busy, act }: { repo: strin
           }}
         />
       ) : (
-        <span className={cn("min-w-0 flex-1 truncate font-mono text-[12px]", b.current ? "font-semibold text-fg" : "text-fg-2")} title={b.name}>
+        <span className={cn("min-w-0 flex-1 truncate font-mono text-[12px]", on ? "font-medium text-bg" : b.current ? "font-semibold text-fg" : "text-fg-2", b.current && "font-semibold")} title={b.name}>
           {short}
-          {b.current && <span className="ml-2 rounded-sm bg-accent/15 px-1.5 py-px text-[9.5px] font-normal uppercase tracking-[0.08em] text-accent">current</span>}
+          {b.current && <span className={cn("ml-2 rounded-sm px-1.5 py-px text-[9.5px] font-semibold uppercase tracking-[0.08em]", on ? "bg-bg text-fg" : "bg-fg text-bg")}>current</span>}
         </span>
       )}
       {/* Hover actions open to the LEFT, so pull/push and the date never move. */}
-      {hot === b.name && !renaming && (
+      {on && (
         <span className="flex shrink-0 items-center gap-1">
-          {b.upstream && b.behind === 0 && <GitButton disabled={busy} onClick={() => pull(b)}><ArrowDown size={11} /> pull</GitButton>}
+          {b.upstream && b.behind === 0 && <GitButton onLight disabled={busy} onClick={() => pull(b)}><ArrowDown size={11} /> pull</GitButton>}
           {!b.current && current && (
-            <GitButton disabled={busy} title={`Merge ${b.name} into ${current}, the branch you're on`} onClick={() => merge(b)}>
+            <GitButton onLight disabled={busy} title={`Merge ${b.name} into ${current}, the branch you're on`} onClick={() => merge(b)}>
               <GitMerge size={11} /> merge into {current.split("/").pop()}
             </GitButton>
           )}
-          <GitButton disabled={busy} onClick={() => setRenaming({ from: b.name, to: b.name })}><Pencil size={11} /> rename</GitButton>
-          {!b.current && <GitButton disabled={busy} onClick={() => void remove(b)}><Trash2 size={11} /> delete</GitButton>}
+          <GitButton onLight disabled={busy} onClick={() => setRenaming({ from: b.name, to: b.name })}><Pencil size={11} /> rename</GitButton>
+          {!b.current && <GitButton onLight disabled={busy} onClick={() => void remove(b)}><Trash2 size={11} /> delete</GitButton>}
         </span>
       )}
       {/* The pull/push buttons carry the counts; only "gone" needs its own badge. */}
-      {b.gone && <SyncBadges ahead={0} behind={0} gone />}
+      {b.gone && <span title="Its remote branch was deleted" className={cn("shrink-0 rounded-sm px-1.5 font-mono text-[10px] font-semibold leading-5", on ? "bg-bg text-fg" : "bg-fg text-bg")}>gone</span>}
       {b.behind > 0 && (
-        <button disabled={busy} onClick={() => pull(b)} title={`Pull ${b.behind} commit${b.behind === 1 ? "" : "s"} into ${b.name}`} className="flex h-6 shrink-0 items-center gap-1.5 rounded-md bg-fg px-2.5 font-mono text-[11px] font-medium text-bg shadow-sm transition hover:bg-fg/85 disabled:opacity-40">
+        <button disabled={busy} onClick={() => pull(b)} title={`Pull ${b.behind} commit${b.behind === 1 ? "" : "s"} into ${b.name}`} className={cn("flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] font-medium shadow-sm transition disabled:opacity-40", on ? "bg-bg text-fg hover:bg-bg/85" : "bg-fg text-bg hover:bg-fg/85")}>
           <ArrowDown size={11} strokeWidth={2.5} /> pull {b.behind}
         </button>
       )}
       {(b.ahead > 0 || (!b.upstream && hot === b.name)) && (
-        <button disabled={busy} onClick={() => push(b)} className="flex h-6 shrink-0 items-center gap-1.5 rounded-md bg-fg px-2.5 font-mono text-[11px] font-medium text-bg shadow-sm transition hover:bg-fg/85 disabled:opacity-40">
+        <button disabled={busy} onClick={() => push(b)} className={cn("flex h-6 shrink-0 items-center gap-1.5 rounded-md px-2.5 font-mono text-[11px] font-medium shadow-sm transition disabled:opacity-40", on ? "bg-bg text-fg hover:bg-bg/85" : "bg-fg text-bg hover:bg-fg/85")}>
           <ArrowUp size={11} strokeWidth={2.5} /> {b.upstream ? `push ${b.ahead}` : "publish"}
         </button>
       )}
-      <span className="w-16 shrink-0 text-right font-mono text-[10.5px] text-faint">{timeAgo(b.updatedAt)}</span>
+      <span className={cn("w-16 shrink-0 text-right font-mono text-[10.5px]", on ? "text-bg/60" : "text-faint")}>{timeAgo(b.updatedAt)}</span>
     </div>
-  );
+    </ContextMenu>
+    );
+  };
 
   return (
     <div onMouseLeave={() => setHot(null)} className="overflow-hidden rounded-lg border border-line-soft">
@@ -128,16 +148,15 @@ export function BranchList({ repo, branches, current, busy, act }: { repo: strin
         const isCollapsed = collapsed[key] ?? false;
         const behind = list.reduce((n, b) => n + b.behind, 0);
         const ahead = list.reduce((n, b) => n + b.ahead, 0);
-        const hasCurrent = list.some((b) => b.current);
         return (
           <div key={prefix} className="border-t border-line-soft first:border-t-0">
-            <button onClick={() => toggle(key)} className="flex h-9 w-full items-center gap-2 bg-surface/70 px-3 text-left hover:bg-surface">
+            <button onClick={() => toggle(key)} className="flex h-9 w-full items-center gap-2 bg-surface-2 px-3 text-left hover:bg-surface-2/70">
               <motion.span animate={{ rotate: isCollapsed ? 0 : 90 }} transition={{ duration: 0.15 }} className="flex text-faint">
                 <ChevronRight size={11} />
               </motion.span>
-              {isCollapsed ? <Folder size={14} className="text-accent/80" /> : <FolderOpen size={14} className="text-accent/80" />}
-              <span className={cn("font-mono text-[12px] font-semibold", hasCurrent ? "text-fg" : "text-fg-2")}>{prefix}</span>
-              <span className="rounded-full bg-bg px-1.5 font-mono text-[10px] text-muted">{list.length}</span>
+              {isCollapsed ? <Folder size={14} className="text-fg" /> : <FolderOpen size={14} className="text-fg" />}
+              <span className={cn("font-mono text-[12px] font-semibold", "text-fg")}>{prefix}</span>
+              <span className="rounded-full bg-fg px-1.5 font-mono text-[10px] font-semibold text-bg">{list.length}</span>
               {isCollapsed && <SyncBadges ahead={ahead} behind={behind} />}
             </button>
             {!isCollapsed && <div className="divide-y divide-line-soft border-t border-line-soft">{list.map((b) => row(b, b.name.slice(prefix.length + 1)))}</div>}
