@@ -1,18 +1,19 @@
 import { motion } from "framer-motion";
-import { AtSign, Bell, CheckCheck, CircleUser, GitBranch, Inbox, Loader2, LogOut, MessageSquare, RefreshCw, Search, SearchX, Ticket, WifiOff } from "lucide-react";
+import { AtSign, CheckCheck, CircleUser, GitBranch, Inbox, Loader2, LogOut, MessageSquare, RefreshCw, Search, SearchX, Ticket, WifiOff } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { disconnect, markSeen, refreshInbox, search, stillConnected, useJira } from "../../features/jira/jira";
+import { disconnect, refreshInbox, search, stillConnected, useJira } from "../../features/jira/jira";
 import type { JiraIssue, JiraView as View } from "../../features/jira/jiraParse";
 import { isTauri } from "../../lib/platform";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
 import { JiraConnect } from "./JiraConnect";
 import { JiraIssueDetail } from "./JiraIssueDetail";
+import { JiraLogo } from "./JiraLogo";
 import { EmptyState, StatusChip, smallButton } from "./JiraBits";
 
 type Tab = "inbox" | View;
 const TABS: { id: Tab; label: string; icon: typeof Inbox }[] = [
-  { id: "inbox", label: "Inbox", icon: Bell },
+  { id: "inbox", label: "Recent comments", icon: MessageSquare },
   { id: "mine", label: "Assigned to me", icon: CircleUser },
   { id: "branches", label: "My branches", icon: GitBranch },
   { id: "search", label: "Search", icon: Search },
@@ -34,7 +35,7 @@ export function JiraView() {
 }
 
 function Connected() {
-  const { me, site, notifications, seen, inboxError, focusKey } = useJira();
+  const { me, site, inboxError, focusKey } = useJira();
   const [tab, setTab] = useState<Tab>("inbox");
   const [open, setOpen] = useState<string | null>(focusKey);
   const [text, setText] = useState("");
@@ -44,8 +45,6 @@ function Connected() {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [nonce, setNonce] = useState(0);
-  const seenSet = useMemo(() => new Set(seen), [seen]);
-  const unread = notifications.filter((n) => !seenSet.has(n.id)).length;
   const back = useCallback(() => setOpen(null), []);
 
   // Opening from the sidebar / a notification focuses that issue.
@@ -71,7 +70,7 @@ function Connected() {
 
   const statuses = useMemo(() => [...new Set((issues ?? []).map((i) => i.status))].sort(), [issues]);
   const shown = (issues ?? []).filter((i) => !status || i.status === status);
-  const refresh = () => (tab === "inbox" ? void refreshInbox(true) : setNonce((n) => n + 1));
+  const refresh = () => (tab === "inbox" ? void refreshInbox() : setNonce((n) => n + 1));
 
   // Inside an issue only the issue shows: no tabs, no list.
   if (open) return <JiraIssueDetail issueKey={open} onBack={back} />;
@@ -80,8 +79,8 @@ function Connected() {
     <div className="h-full overflow-y-auto">
       <div className="mx-auto max-w-3xl px-6 pb-16 pt-8">
         <div className="flex items-center gap-3">
-          <div className="grid size-10 place-items-center rounded-xl bg-[#1868db] text-white shadow-sm">
-            <Ticket size={18} />
+          <div className="grid size-10 place-items-center rounded-xl bg-bg ring-1 ring-line-soft">
+            <JiraLogo size={20} />
           </div>
           <div className="min-w-0 flex-1">
             <h1 className="font-prose text-[20px] font-semibold tracking-tight text-fg">Jira</h1>
@@ -99,7 +98,6 @@ function Connected() {
                 {tab === t.id && <motion.span layoutId="jira-tab" className="absolute inset-0 rounded-full bg-fg" transition={{ type: "spring", stiffness: 520, damping: 40 }} />}
                 <t.icon size={13} className="relative" />
                 <span className="relative">{t.label}</span>
-                {t.id === "inbox" && unread > 0 && <span className={cn("relative rounded-full px-1.5 text-[10.5px] font-semibold", tab === t.id ? "bg-bg text-fg" : "bg-fg text-bg")}>{unread}</span>}
               </button>
             ))}
           </div>
@@ -125,7 +123,7 @@ function Connected() {
 
         <div className="mt-5">
           {tab === "inbox" ? (
-            <InboxList onOpen={setOpen} unread={unread} error={inboxError} />
+            <InboxList onOpen={setOpen} error={inboxError} />
           ) : error ? (
             <EmptyState icon={isAuthError(error) ? CircleUser : WifiOff} tone="error" title={isAuthError(error) ? "Jira refused your token" : "Couldn't reach Jira"} actions={
               <>
@@ -150,7 +148,9 @@ function Connected() {
               <EmptyState icon={SearchX} title="No issues found">{tab === "branches" ? "The keys in your branches don't match issues you can see." : "Try other words or the exact key."}</EmptyState>
             )
           ) : (
-            <div className="space-y-2">{shown.map((i, n) => <IssueRow key={i.key} issue={i} index={n} onOpen={() => setOpen(i.key)} />)}</div>
+            <motion.div key={tab} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="space-y-2">
+              {shown.map((i) => <IssueRow key={i.key} issue={i} onOpen={() => setOpen(i.key)} />)}
+            </motion.div>
           )}
         </div>
       </div>
@@ -158,12 +158,9 @@ function Connected() {
   );
 }
 
-function IssueRow({ issue, index, onOpen }: { issue: JiraIssue; index: number; onOpen: () => void }) {
+function IssueRow({ issue, onOpen }: { issue: JiraIssue; onOpen: () => void }) {
   return (
-    <motion.button
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 12) * 0.02, duration: 0.2 }}
+    <button
       onClick={onOpen}
       className="block w-full rounded-xl bg-bg px-4 py-3.5 text-left ring-1 ring-line-soft transition hover:bg-surface/50 hover:ring-line"
     >
@@ -179,56 +176,46 @@ function IssueRow({ issue, index, onOpen }: { issue: JiraIssue; index: number; o
         <span className="truncate">{issue.assignee}</span>
         <span className="shrink-0 text-faint">{issue.updated ? timeAgo(Date.parse(issue.updated)) : ""}</span>
       </div>
-    </motion.button>
+    </button>
   );
 }
 
 const initials = (name: string) => name.split(/\s+/).slice(0, 2).map((w) => w.charAt(0)).join("").toUpperCase();
 
-function InboxList({ onOpen, unread, error }: { onOpen: (k: string) => void; unread: number; error: string | null }) {
-  const { notifications, seen, inboxAt } = useJira();
-  const seenSet = new Set(seen);
+function InboxList({ onOpen, error }: { onOpen: (k: string) => void; error: string | null }) {
+  const { notifications, inboxAt } = useJira();
   if (error && !notifications.length)
-    return <EmptyState icon={WifiOff} tone="error" title="Couldn't load your inbox" actions={<button onClick={() => void refreshInbox(true)} className={smallButton}><RefreshCw size={12} /> retry</button>}>{error.replace(/^Error:\s*/, "")}</EmptyState>;
+    return <EmptyState icon={WifiOff} tone="error" title="Couldn't load recent comments" actions={<button onClick={() => void refreshInbox()} className={smallButton}><RefreshCw size={12} /> retry</button>}>{error.replace(/^Error:\s*/, "")}</EmptyState>;
   if (!inboxAt) return <SkeletonRows />;
   if (!notifications.length)
-    return <EmptyState icon={Inbox} title="You're all caught up">Mentions and new comments on issues you're assigned, reported or watching (last 30 days) land here.</EmptyState>;
+    return <EmptyState icon={Inbox} title="No new comments">Comments from others on issues you're assigned, reported or watching (last 30 days) show here.</EmptyState>;
   return (
-    <div>
-      <div className="mb-3 flex items-center justify-between text-[12px] text-muted">
-        <span>{unread ? <><b className="font-semibold text-fg">{unread}</b> unread</> : "All read"} <span className="text-faint">· checks every 3 min</span></span>
-        {unread > 0 && <button onClick={() => markSeen(notifications.map((n) => n.id))} className="flex items-center gap-1 rounded-md px-2 py-1 text-fg-2 hover:bg-surface hover:text-fg"><CheckCheck size={13} /> Mark all read</button>}
-      </div>
+    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+      <div className="mb-3 text-[12px] text-faint">Last 30 days · updated {timeAgo(inboxAt)}</div>
       <div className="space-y-2">
-        {notifications.map((n) => {
-          const isNew = !seenSet.has(n.id);
-          return (
-            <button
-              key={n.id}
-              onClick={() => (markSeen([n.id]), onOpen(n.issueKey))}
-              className={cn("flex w-full gap-3 rounded-xl px-4 py-3.5 text-left ring-1 transition", isNew ? "bg-bg ring-line hover:bg-surface/50" : "ring-line-soft hover:bg-surface/40")}
-            >
-              <span className="relative shrink-0">
-                <span className="grid size-9 place-items-center rounded-full bg-surface-2 text-[11.5px] font-semibold text-fg-2">{initials(n.author)}</span>
-                <span className={cn("absolute -bottom-0.5 -right-0.5 grid size-4 place-items-center rounded-full ring-2 ring-bg-2", n.kind === "mention" ? "bg-fg text-bg" : "bg-surface-2 text-muted")}>
-                  {n.kind === "mention" ? <AtSign size={9} strokeWidth={3} /> : <MessageSquare size={8} strokeWidth={3} />}
+        {notifications.map((n) => (
+          <button key={n.id} onClick={() => onOpen(n.issueKey)} className="flex w-full gap-3 rounded-xl bg-bg px-4 py-3.5 text-left ring-1 ring-line-soft transition hover:bg-surface/50 hover:ring-line">
+            <span className="relative shrink-0">
+              <span className="grid size-9 place-items-center rounded-full bg-surface-2 text-[11.5px] font-semibold text-fg-2">{initials(n.author)}</span>
+              {n.kind === "mention" && (
+                <span title="Mentions you" className="absolute -bottom-0.5 -right-0.5 grid size-4 place-items-center rounded-full bg-fg text-bg ring-2 ring-bg-2">
+                  <AtSign size={9} strokeWidth={3} />
                 </span>
+              )}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-1.5 text-[13px]">
+                <span className="font-semibold text-fg">{n.author}</span>
+                <span className="text-muted">{n.kind === "mention" ? "mentioned you" : "commented"}</span>
+                <span className="ml-auto shrink-0 text-[11.5px] text-faint">{timeAgo(Date.parse(n.created))}</span>
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-baseline gap-1.5 text-[13px]">
-                  <span className={cn(isNew ? "font-semibold text-fg" : "text-fg-2")}>{n.author}</span>
-                  <span className="text-muted">{n.kind === "mention" ? "mentioned you" : "commented"}</span>
-                  <span className="ml-auto shrink-0 text-[11.5px] text-faint">{timeAgo(Date.parse(n.created))}</span>
-                  {isNew && <span className="size-2 shrink-0 self-center rounded-full bg-fg" />}
-                </span>
-                <span className="mt-0.5 block truncate text-[12px] text-muted"><span className="font-mono">{n.issueKey}</span> · {n.summary}</span>
-                <span className={cn("mt-2 line-clamp-2 border-l-2 border-line pl-2.5 font-prose text-[13px] leading-relaxed", isNew ? "text-fg-2" : "text-faint")}>{n.excerpt}</span>
-              </span>
-            </button>
-          );
-        })}
+              <span className="mt-0.5 block truncate text-[12px] text-muted"><span className="font-mono">{n.issueKey}</span> · {n.summary}</span>
+              <span className="mt-2 line-clamp-2 border-l-2 border-line pl-2.5 font-prose text-[13px] leading-relaxed text-fg-2">{n.excerpt}</span>
+            </span>
+          </button>
+        ))}
       </div>
-    </div>
+    </motion.div>
   );
 }
 

@@ -1,7 +1,8 @@
 import { motion } from "framer-motion";
-import { ArrowUpRight, KeyRound, Loader2, Lock, Ticket } from "lucide-react";
+import { ArrowUpRight, KeyRound, Loader2, Lock } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
+import { JiraLogo } from "./JiraLogo";
 import { cleanSite, connect, useJira } from "../../features/jira/jira";
 
 const TOKEN_PAGE = "https://id.atlassian.com/manage-profile/security/api-tokens";
@@ -61,8 +62,8 @@ export function JiraConnect() {
         transition={{ duration: 0.3, ease: [0.2, 0, 0, 1] }}
         className="w-[440px] max-w-full rounded-xl bg-bg-2 p-7 ring-1 ring-line-soft shadow-[0_24px_64px_-24px_rgba(0,0,0,0.6)]"
       >
-        <div className="mb-5 grid size-11 place-items-center rounded-xl bg-[#1868db] text-white shadow-sm">
-          <Ticket size={20} strokeWidth={2} />
+        <div className="mb-5 grid size-11 place-items-center rounded-xl bg-bg ring-1 ring-line-soft">
+          <JiraLogo size={22} />
         </div>
         <h1 className="font-mono text-[18px] font-semibold tracking-tight text-fg">Connect Jira</h1>
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">

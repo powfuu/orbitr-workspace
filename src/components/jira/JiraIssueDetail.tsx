@@ -191,11 +191,12 @@ export function JiraIssueDetail({ issueKey, onBack }: { issueKey: string; onBack
             ) : (
               <ol className="space-y-5">
                 {issue.comments.map((c) => {
+                  // Same dark card for everyone; a small tag marks mentions of you.
                   const mentionsMe = !!me && c.mentions.includes(me.accountId);
                   return (
                     <li key={c.id} className="group flex gap-3">
                       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface-2 text-[11px] font-semibold text-fg-2">{initials(c.author)}</span>
-                      <div className={cn("min-w-0 flex-1 rounded-xl px-4 py-3 ring-1", mentionsMe ? "bg-accent-soft ring-fg/30" : "bg-bg ring-line-soft")}>
+                      <div className="min-w-0 flex-1 rounded-xl bg-bg px-4 py-3 ring-1 ring-line-soft">
                         <div className="mb-1 flex flex-wrap items-center gap-2">
                           <span className="text-[13px] font-semibold text-fg">{c.author}</span>
                           <span className="text-[11.5px] text-faint" title={c.created}>{timeAgo(Date.parse(c.created))}</span>

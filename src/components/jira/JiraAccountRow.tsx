@@ -1,4 +1,5 @@
-import { LogOut, Ticket } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { JiraLogo } from "./JiraLogo";
 import { disconnect, openJira, useJira } from "../../features/jira/jira";
 import { confirmDialog } from "../ui/ConfirmDialog";
 
@@ -11,7 +12,7 @@ export function JiraAccountRow() {
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
       <div className="flex min-w-[12rem] flex-1 items-center gap-3">
-        <span className="grid size-8 place-items-center rounded-lg bg-[#1868db] text-white"><Ticket size={15} /></span>
+        <span className="grid size-8 place-items-center rounded-lg bg-bg ring-1 ring-line-soft"><JiraLogo size={16} /></span>
         <div>
           <div className="text-[13px] text-fg">{me ? me.name : "Not connected"}</div>
           <div className="mt-0.5 text-[11.5px] text-muted">{me ? site : "Connect to see your issues, mentions and comments."}</div>

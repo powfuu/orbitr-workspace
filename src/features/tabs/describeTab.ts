@@ -1,4 +1,5 @@
-import { Blocks, Ticket, Bot, Folder, GitBranch, LayoutDashboard, LayoutGrid, Newspaper, Settings, type LucideIcon } from "lucide-react";
+import { Blocks, Bot, Folder, GitBranch, LayoutDashboard, LayoutGrid, Newspaper, Settings, type LucideIcon } from "lucide-react";
+import { JiraIcon } from "../../components/jira/JiraLogo";
 import type { AgentSession, ID, Project, TabTarget, Workspace } from "../../types";
 
 export interface TabInfo {
@@ -30,7 +31,7 @@ export function describeTab(target: TabTarget, { workspaces, projects, agents }:
     case "news":
       return { title: "News", icon: Newspaper };
     case "jira":
-      return { title: "Jira", icon: Ticket };
+      return { title: "Jira", icon: JiraIcon };
     case "git":
       return { title: `Git · ${projects[target.id]?.name ?? "project"}`, icon: GitBranch };
   }

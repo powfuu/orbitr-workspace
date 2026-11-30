@@ -4,7 +4,6 @@ import { persist } from "zustand/middleware";
 import { persistOptions } from "../../stores/persist";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
-import { notify } from "../../services/notify";
 import { isTauri } from "../../lib/platform";
 import { buildJql, issueKeysFromBranches, issueToMarkdown, markdownToHtml, notificationsFrom, parseIssue, type JiraAttachment, type JiraIssue, type JiraNotification, type JiraView } from "./jiraParse";
 
@@ -19,8 +18,6 @@ interface Persisted {
   site: string;
   email: string;
   me: { accountId: string; name: string } | null;
-  /** Inbox items already seen (ids "KEY#comment"). */
-  seen: string[];
 }
 interface JiraState extends Persisted {
   notifications: JiraNotification[];
@@ -33,8 +30,8 @@ interface JiraState extends Persisted {
 
 export const useJira = create<JiraState>()(
   persist(
-    (): JiraState => ({ site: "", email: "", me: null, seen: [], notifications: [], inboxError: null, inboxAt: 0, branchKeys: [], focusKey: null }),
-    { ...persistOptions, name: "orbitr.jira", partialize: (s): Persisted => ({ site: s.site, email: s.email, me: s.me, seen: s.seen }) },
+    (): JiraState => ({ site: "", email: "", me: null, notifications: [], inboxError: null, inboxAt: 0, branchKeys: [], focusKey: null }),
+    { ...persistOptions, name: "orbitr.jira", partialize: (s): Persisted => ({ site: s.site, email: s.email, me: s.me }) },
   ),
 );
 
@@ -61,15 +58,15 @@ export async function connect(site: string, email: string, token: string) {
 }
 
 async function finishConnect(site: string, email: string) {
-  useJira.setState({ site, email, seen: [], notifications: [] });
+  useJira.setState({ site, email, notifications: [] });
   const me = await get<{ accountId: string; displayName: string }>("myself");
   useJira.setState({ me: { accountId: me.accountId, name: me.displayName } });
-  void refreshInbox(true);
+  void refreshInbox();
 }
 
 export async function disconnect() {
   await invoke("jira_disconnect", creds()).catch(() => undefined);
-  useJira.setState({ me: null, notifications: [], seen: [], inboxError: null });
+  useJira.setState({ me: null, notifications: [], inboxError: null });
 }
 
 /** Whether a token for the saved site/email is still in the Keychain. */
@@ -103,42 +100,24 @@ export async function loadBranchKeys() {
   return keys;
 }
 
-/**
- * Inbox: comments by others on issues you're assigned, reported or watching (last 30 days),
- * mentions flagged. New mentions also raise a system notification.
- */
-export async function refreshInbox(quiet = false) {
+/** Recent comments by others on issues you're assigned, reported or watching (last 30 days). */
+export async function refreshInbox() {
   const { me } = useJira.getState();
   if (!me || !isTauri) return;
   try {
     const jql = `(assignee = currentUser() OR reporter = currentUser() OR watcher = currentUser()) AND updated >= -${INBOX_DAYS}d ORDER BY updated DESC`;
     const res = await get<{ issues: { key: string; fields: Record<string, unknown> }[] }>(`search/jql?jql=${encodeURIComponent(jql)}&fields=summary,comment&maxResults=50`);
     const issues = res.issues.map((r) => parseIssue(r, useJira.getState().site));
-    const list = notificationsFrom(issues, me.accountId, Date.now() - INBOX_DAYS * 86_400_000);
-    const before = new Set(useJira.getState().notifications.map((n) => n.id));
-    const seen = new Set(useJira.getState().seen);
-    const fresh = useJira.getState().inboxAt ? list.filter((n) => !before.has(n.id) && !seen.has(n.id)) : [];
-    useJira.setState({ notifications: list, inboxError: null, inboxAt: Date.now() });
-    if (!quiet) {
-      const mentions = fresh.filter((n) => n.kind === "mention");
-      if (mentions[0]) void notify(`${mentions[0].author} mentioned you · ${mentions[0].issueKey}`, mentions[0].excerpt);
-      else if (fresh[0]) void notify(`New comment · ${fresh[0].issueKey}`, `${fresh[0].author}: ${fresh[0].excerpt}`);
-    }
+    useJira.setState({ notifications: notificationsFrom(issues, me.accountId, Date.now() - INBOX_DAYS * 86_400_000), inboxError: null, inboxAt: Date.now() });
   } catch (e) {
     useJira.setState({ inboxError: String(e) });
   }
 }
 
-export const markSeen = (ids: string[]) => useJira.setState((s) => ({ seen: [...new Set([...ids, ...s.seen])].slice(0, 1000) }));
-export const unreadCount = (s: JiraState) => {
-  const seen = new Set(s.seen);
-  return s.notifications.filter((n) => !seen.has(n.id)).length;
-};
-
 /** Polls the inbox every few minutes and when the window regains focus. Call once at startup. */
 export function startJiraPolling() {
   if (!isTauri) return;
-  void refreshInbox(true);
+  void refreshInbox();
   window.setInterval(() => void refreshInbox(), POLL_MS);
   window.addEventListener("focus", () => {
     if (Date.now() - useJira.getState().inboxAt > 60_000) void refreshInbox();
