@@ -1,9 +1,9 @@
-import { Rocket, Shield, ShieldOff, type LucideIcon } from "lucide-react";
+import { Shield, ShieldOff } from "lucide-react";
 import type { BuildState } from "../../features/jenkins/jenkinsParse";
 import { useJenkins } from "../../features/jenkins/jenkins";
 import { cn } from "../../lib/cn";
 
-export const JenkinsIcon = Rocket as LucideIcon;
+export { JenkinsIcon } from "./JenkinsLogo";
 
 /** VPN ON / OFF pill (live: checked every few seconds). */
 export function VpnBadge({ className }: { className?: string }) {

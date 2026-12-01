@@ -24,7 +24,7 @@ export function JiraSidebarSection() {
   }, [me, inboxAt]);
 
   return (
-    <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues?.length ?? 0}>
+    <SidebarSection id="jira" icon={JiraIcon} title="Jira" count={issues?.length ?? 0} defaultCollapsed>
       <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "All issues" : "Connect Jira"} active={onJira} onClick={() => openJira()} />
       {me && !!issues?.length && (
         <div className="flex items-center gap-1.5 px-3 pb-0.5 pt-1.5 font-mono text-[10.5px] text-faint">
