@@ -7,6 +7,7 @@ import { SettingsView } from "../../components/settings/SettingsView";
 import { GitView } from "../../components/git/GitView";
 import { IntegrationsView, NewsView } from "../../components/workspace/SectionPage";
 import { JiraView } from "../../components/jira/JiraView";
+import { JenkinsView } from "../../components/jenkins/JenkinsView";
 
 export function renderTarget(t: TabTarget) {
   switch (t.type) {
@@ -18,6 +19,7 @@ export function renderTarget(t: TabTarget) {
     case "integrations": return <IntegrationsView />;
     case "news": return <NewsView />;
     case "jira": return <JiraView />;
+    case "jenkins": return <JenkinsView />;
     case "git": return <GitView id={t.id} />;
   }
 }

@@ -8,7 +8,7 @@ export function projectOfTarget(t: TabTarget, agents: AgentSession[]): ID | unde
 }
 
 /** Tabs that never show in the strip: they live in the sidebar (Dashboard, Integrations, News, Git views). */
-export const isSidebarTab = (t: TabTarget) => t.type === "home" || t.type === "git" || t.type === "integrations" || t.type === "news" || t.type === "jira";
+export const isSidebarTab = (t: TabTarget) => t.type === "home" || t.type === "git" || t.type === "integrations" || t.type === "news" || t.type === "jira" || t.type === "jenkins";
 
 /** Last tab you were on inside each project, so clicking the project tab goes back there. */
 export const lastInProject = new Map<ID, string>();
