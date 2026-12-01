@@ -1,5 +1,6 @@
 import { motion } from "framer-motion";
-import { KeyRound, Loader2, Lock } from "lucide-react";
+import { ArrowUpRight, KeyRound, Loader2, Lock } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
 import { connect, useJenkins } from "../../features/jenkins/jenkins";
 import { cleanUrl, validUrl } from "../../features/jenkins/jenkinsParse";
@@ -30,7 +31,8 @@ export function JenkinsConnect() {
   const urlOk = validUrl(cleanUrl(url));
   const ready = urlOk && !!user.trim() && token.trim().length > 8;
   const missing = !url.trim() ? "your Jenkins URL" : !urlOk ? "a URL like https://jenkins.yourcompany.com" : !user.trim() ? "your Jenkins user" : token.trim().length <= 8 ? "the API token" : null;
-  const tokenPage = urlOk && user.trim() ? `${cleanUrl(url)}/user/${encodeURIComponent(user.trim())}/security/` : null;
+  // /me/ is whoever is signed in to Jenkins in the browser: no need to know the exact user id.
+  const tokenPage = urlOk ? `${cleanUrl(url)}/me/security/` : null;
 
   const submit = async () => {
     if (!ready || busy) return;
@@ -75,7 +77,17 @@ export function JenkinsConnect() {
           <Field label="User">
             <input className={input} value={user} onChange={(e) => setUser(e.target.value)} placeholder="your Jenkins username" spellCheck={false} autoComplete="off" aria-label="Jenkins user" />
           </Field>
-          <Field label="API token" hint={tokenPage && <span className="text-faint">your user → Security → API Token → Add new token</span>}>
+          <Field label="API token" hint={
+              <button
+                type="button"
+                disabled={!tokenPage}
+                title={tokenPage ? "Opens your Jenkins user's Security page: API Token → Add new token → copy it here" : "Type your Jenkins URL first"}
+                onClick={() => tokenPage && void openUrl(tokenPage).catch((e) => setError(`Couldn't open the browser: ${String(e)}`))}
+                className="flex items-center gap-0.5 text-fg-2 hover:text-fg disabled:text-faint"
+              >
+                create one <ArrowUpRight size={11} />
+              </button>
+            }>
             <input className={input} value={token} onChange={(e) => setToken(e.target.value)} placeholder="Paste your Jenkins API token" type="password" autoComplete="off" aria-label="API token" />
           </Field>
         </div>
@@ -90,6 +102,7 @@ export function JenkinsConnect() {
           {busy ? <Loader2 size={14} className="animate-spin" /> : <KeyRound size={14} />}
           {busy ? "Checking…" : "Connect"}
         </button>
+        {tokenPage && !token && <div className="mt-2 text-center text-[11px] text-faint">"create one" opens Jenkins → API Token → Add new token → Generate → copy it here.</div>}
         {!busy && missing && (url || user || token) && <div className="mt-2 text-center text-[11.5px] text-muted">Add {missing} to continue.</div>}
         <div className="mt-4 flex items-center justify-center gap-1.5 text-[11px] text-faint">
           <Lock size={11} /> The token is stored in your macOS Keychain, never on disk.
