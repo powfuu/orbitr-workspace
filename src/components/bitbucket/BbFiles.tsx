@@ -168,7 +168,7 @@ function Editor({ repo, gitRef, path, original, draft, setDraft, branches, onCan
           {!changed && <span className="text-[11.5px] text-muted">No changes yet.</span>}
           <button onClick={onCancel} className={cn(smallButton, "ml-auto")}><X size={11} /> Cancel</button>
           <button disabled={!ready || busy} onClick={() => void commit()} className="flex h-7 items-center gap-1.5 rounded-md bg-fg px-3 font-mono text-[11px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
-            {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Commit
+            {busy ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} />} Commit &amp; push
           </button>
         </div>
       </div>
