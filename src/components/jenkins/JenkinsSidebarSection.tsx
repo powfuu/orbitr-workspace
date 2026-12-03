@@ -12,7 +12,7 @@ export function JenkinsSidebarSection() {
   const on = g.tabs.find((t) => t.id === g.activeTabId)?.target.type === "jenkins";
   return (
     <SidebarSection id="jenkins" icon={JenkinsIcon} title="Jenkins" count={0} defaultCollapsed>
-      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "Deploys" : "Connect Jenkins"} active={on} onClick={openJenkins} trailing={<VpnBadge />} />
+      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "Deploys" : "Connect Jenkins"} active={on} onClick={() => openJenkins()} trailing={<VpnBadge />} />
     </SidebarSection>
   );
 }

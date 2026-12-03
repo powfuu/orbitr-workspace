@@ -23,7 +23,7 @@ export function JenkinsAccountRow() {
           <LogOut size={13} /> Disconnect
         </button>
       ) : (
-        <button onClick={openJenkins} className="h-8 rounded-md bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85">Connect Jenkins</button>
+        <button onClick={() => openJenkins()} className="h-8 rounded-md bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85">Connect Jenkins</button>
       )}
     </div>
   );
