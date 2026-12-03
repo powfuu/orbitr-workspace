@@ -65,7 +65,7 @@ export function BuildPanel({ job, n, onDone }: { job: Job; n: number; onDone: ()
   const excerpt = useMemo(() => (failed ? errorExcerpt(log, failedStage?.name) : null), [failed, log, failedStage?.name]);
 
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-w-0 flex-col gap-4">
+    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-w-0 flex-col gap-6">
       {/* Status */}
       <div className="flex flex-wrap items-center gap-3">
         <span className={cn("inline-flex h-7 items-center gap-2 rounded-full px-3 font-mono text-[12px] font-semibold ring-1", TONE[info?.state ?? "none"])}>
@@ -90,15 +90,15 @@ export function BuildPanel({ job, n, onDone }: { job: Job; n: number; onDone: ()
       {info && Object.keys(info.params).length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {Object.entries(info.params).map(([k, v]) => (
-            <span key={k} className="rounded-md bg-surface px-2 py-0.5 font-mono text-[11px] text-muted ring-1 ring-line-soft">{k} <span className="text-fg-2">{v || "—"}</span></span>
+            <span key={k} className="max-w-full truncate rounded-md bg-surface px-2.5 py-1 font-mono text-[11px] text-muted ring-1 ring-line-soft">{k} <span className="text-fg-2">{v || "—"}</span></span>
           ))}
         </div>
       )}
 
       {/* Pipeline */}
       {staged.length > 0 && (
-        <div className="rounded-xl bg-bg-2 p-3 ring-1 ring-line-soft">
-          <div className="flex flex-wrap items-center gap-y-2">
+        <div className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
+          <div className="flex flex-wrap items-center gap-y-2.5">
             {staged.map((s, i) => (
               <div key={i} className="flex items-center">
                 {i > 0 && <ChevronRight size={12} className="mx-0.5 shrink-0 text-faint" />}
@@ -130,7 +130,7 @@ function ErrorCard({ job, n, stage, excerpt, onJump }: { job: Job; n: number; st
   const forAgent = `Jenkins build failed: ${job.fullName} #${n}${stage ? `, stage "${stage}"` : ""}\n${buildUrl(job.segments, n)}\n\nLog around the error:\n\`\`\`\n${text}\n\`\`\`\n\nFind the cause and fix it.`;
   return (
     <div className="overflow-hidden rounded-xl ring-1 ring-error/30">
-      <div className="flex flex-wrap items-center gap-2 bg-error/10 px-4 py-2.5">
+      <div className="flex flex-wrap items-center gap-2 bg-error/10 px-5 py-3">
         <AlertTriangle size={14} className="text-error" />
         <span className="text-[12.5px] font-medium text-error">Failed{stage ? ` in ${stage}` : ""}</span>
         {excerpt && <button className="font-mono text-[11px] text-error/80 underline-offset-2 hover:underline" onClick={() => onJump(excerpt.line)}>line {excerpt.line}</button>}
@@ -140,9 +140,9 @@ function ErrorCard({ job, n, stage, excerpt, onJump }: { job: Job; n: number; st
         </div>
       </div>
       {excerpt ? (
-        <pre className="selectable max-h-72 overflow-auto bg-bg px-4 py-3 font-mono text-[11.5px] leading-relaxed">
+        <pre className="selectable max-h-80 overflow-auto bg-bg px-5 py-4 font-mono text-[11.5px] leading-relaxed">
           {excerpt.lines.map((l, i) => (
-            <div key={i} className={cn("whitespace-pre-wrap break-words", isErrorLine(l) ? "text-error" : "text-fg-2")}>{l || " "}</div>
+            <div key={i} className={cn("whitespace-pre-wrap [overflow-wrap:anywhere]", isErrorLine(l) ? "text-error" : "text-fg-2")}>{l || " "}</div>
           ))}
         </pre>
       ) : (
@@ -179,7 +179,7 @@ function LogView({ log, running, jump }: { log: string; running: boolean; jump: 
 
   return (
     <div className="flex min-w-0 flex-col overflow-hidden rounded-xl bg-bg-2 ring-1 ring-line-soft">
-      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-3 py-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-line-soft px-4 py-2.5">
         <span className="font-mono text-[11px] font-semibold text-fg-2">Console</span>
         <span className="font-mono text-[10.5px] text-faint">{lines.length} lines{errors ? ` · ${errors} errors` : ""}</span>
         <div className="ml-auto flex h-7 items-center gap-1.5 rounded-md bg-bg px-2 ring-1 ring-line">
@@ -194,10 +194,10 @@ function LogView({ log, running, jump }: { log: string; running: boolean; jump: 
         {shown.map((l) => (
           <div key={l.n} data-n={l.n} className={cn("flex gap-3 px-3", isErrorLine(l.t) ? "bg-error/10 text-error" : isWarnLine(l.t) ? "text-warning" : l.t.startsWith("[Pipeline]") ? "text-faint" : "text-fg-2", jump === l.n && "ring-1 ring-error/50")}>
             <span className="w-10 shrink-0 select-none text-right text-faint/70">{l.n}</span>
-            <span className={wrap ? "min-w-0 whitespace-pre-wrap break-words" : "whitespace-pre"}>{l.t || " "}</span>
+            <span className={wrap ? "min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre"}>{l.t || " "}</span>
           </div>
         ))}
-        {!shown.length && <div className="px-4 py-6 text-center text-[12px] text-muted">{log ? "No lines match." : "Loading log…"}</div>}
+        {!shown.length && <div className="px-4 py-6 text-center text-[12px] text-muted">{log ? "No lines match." : <span className="block space-y-2">{[90, 70, 80, 50].map((w) => <span key={w} className="block h-3 animate-pulse rounded bg-surface-2/70" style={{ width: `${w}%` }} />)}</span>}</div>}
         {running && <div className="px-3 pt-1 text-[11px] text-[#4c8ef7]"><span className="animate-pulse">● streaming…</span></div>}
       </div>
     </div>

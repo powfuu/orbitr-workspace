@@ -10,12 +10,13 @@ import { confirmDialog } from "../../ui/ConfirmDialog";
 import { Select } from "../../ui/Select";
 import { smallButton } from "../../jira/JiraBits";
 import { DiffView } from "../DiffView";
+import { Skeleton } from "../../ui/Breadcrumb";
 import { Avatar, PrStateChip } from "./PrBits";
 
 type Tab = "conversation" | "files";
 
 /** One pull request: header, reviewers, checks, actions, conversation and changed files. */
-export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onChanged: () => void }) {
+export function PrDetail({ repo, id, onChanged, onLoaded }: { repo: Repo; id: number; onChanged: () => void; onLoaded?: (title: string) => void }) {
   const me = useBitbucket((s) => s.me);
   const [pr, setPr] = useState<BbPr | null>(null);
   const [comments, setComments] = useState<BbComment[] | null>(null);
@@ -27,7 +28,7 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
   const [merging, setMerging] = useState(false);
 
   const load = useCallback(() => {
-    getPr(repo, id).then(setPr, (e) => setError(String(e)));
+    getPr(repo, id).then((p) => (setPr(p), onLoaded?.(p.title)), (e) => setError(String(e)));
     prComments(repo, id).then(setComments, () => setComments([]));
     prFiles(repo, id).then(setFiles, () => setFiles([]));
     prChecks(repo, id).then(setChecks, () => setChecks([]));
@@ -48,7 +49,12 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
     }
   };
 
-  if (!pr) return error ? <div className="m-5 rounded-md bg-error/10 px-3 py-2 text-[12px] text-error ring-1 ring-error/25">{error}</div> : <div className="grid place-items-center py-20 text-muted"><Loader2 size={18} className="animate-spin" /></div>;
+  if (!pr)
+    return error ? (
+      <div className="mx-auto max-w-4xl px-8 py-10"><div className="rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div></div>
+    ) : (
+      <DetailSkeleton />
+    );
 
   const mine = pr.reviewers.find((r) => r.uuid === me?.uuid);
   const approved = mine?.state === "approved";
@@ -58,9 +64,9 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
   const open = pr.state === "OPEN";
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-6">
+    <div className="mx-auto w-full max-w-4xl px-8 py-10">
       {/* Header */}
-      <div className="mb-1 flex items-center gap-2">
+      <div className="flex items-center gap-2">
         <PrStateChip state={pr.state} draft={pr.draft} />
         <span className="font-mono text-[12px] text-faint">#{pr.id}</span>
         <div className="ml-auto flex gap-1.5">
@@ -68,25 +74,25 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
           <button className={smallButton} onClick={() => void openUrl(pr.url)}>Bitbucket <ArrowUpRight size={11} /></button>
         </div>
       </div>
-      <h1 className="selectable mb-2 text-[19px] font-semibold leading-snug text-fg">{pr.title}</h1>
-      <div className="mb-5 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] text-muted">
+      <h1 className="selectable mb-3 mt-3 text-[21px] font-semibold leading-snug text-fg [overflow-wrap:anywhere]">{pr.title}</h1>
+      <div className="mb-8 flex flex-wrap items-center gap-x-4 gap-y-2 text-[12px] text-muted">
         <span className="flex items-center gap-1.5"><Avatar user={pr.author} size={18} /> <span className="text-fg-2">{pr.author.name}</span></span>
-        <span className="flex items-center gap-1 font-mono text-[11.5px]">
-          <span className="rounded bg-surface px-1.5 py-0.5 text-fg-2 ring-1 ring-line-soft">{pr.source}</span>
-          <ArrowRight size={11} />
-          <span className="rounded bg-surface px-1.5 py-0.5 text-fg-2 ring-1 ring-line-soft">{pr.destination}</span>
+        <span className="flex min-w-0 max-w-full flex-wrap items-center gap-1.5 font-mono text-[11.5px]">
+          <span className="max-w-full truncate rounded bg-surface px-2 py-0.5 text-fg-2 ring-1 ring-line-soft" title={pr.source}>{pr.source}</span>
+          <ArrowRight size={11} className="shrink-0" />
+          <span className="max-w-full truncate rounded bg-surface px-2 py-0.5 text-fg-2 ring-1 ring-line-soft" title={pr.destination}>{pr.destination}</span>
         </span>
         <span>opened {timeAgo(pr.created)} · updated {timeAgo(pr.updated)}</span>
       </div>
 
       {/* Reviewers + checks */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-2">
-        <div className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
-          <div className="mb-2.5 flex items-center justify-between font-mono text-[11px] text-faint">
+      <div className="mb-6 grid gap-4 sm:grid-cols-2">
+        <div className="rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
+          <div className="mb-3.5 flex items-center justify-between font-mono text-[11px] text-faint">
             <span>reviewers</span>
             <span className={cn(sum.changes ? "text-warning" : sum.total && sum.approved === sum.total ? "text-success" : "")}>{sum.approved}/{sum.total} approved</span>
           </div>
-          <div className="space-y-2">
+          <div className="space-y-2.5">
             {pr.reviewers.map((r) => (
               <div key={r.uuid} className="flex items-center gap-2.5">
                 <Avatar user={r} size={24} state={r.state} />
@@ -99,9 +105,9 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
             {!pr.reviewers.length && <div className="text-[12px] text-muted">No reviewers.</div>}
           </div>
         </div>
-        <div className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
-          <div className="mb-2.5 font-mono text-[11px] text-faint">checks</div>
-          <div className="space-y-2">
+        <div className="rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
+          <div className="mb-3.5 font-mono text-[11px] text-faint">checks</div>
+          <div className="space-y-2.5">
             {checks.map((c, i) => {
               const Icon = c.state === "success" ? CircleCheck : c.state === "failed" ? CircleX : c.state === "running" ? Loader2 : CircleAlert;
               return (
@@ -120,7 +126,7 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
 
       {/* Actions */}
       {open && (
-        <div className="mb-5 flex flex-wrap items-center gap-2">
+        <div className="mb-8 flex flex-wrap items-center gap-2">
           {!isAuthor && (
             <>
               <motion.button whileTap={{ scale: 0.96 }} disabled={!!busy} onClick={() => void act("approve", () => approve(repo, id, !approved))} className={cn("flex h-8 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium ring-1", approved ? "bg-success/15 text-success ring-success/40" : "text-fg-2 ring-line hover:bg-surface")}>
@@ -147,7 +153,7 @@ export function PrDetail({ repo, id, onChanged }: { repo: Repo; id: number; onCh
       {error && <div className="mb-4 rounded-md bg-error/10 px-3 py-2 text-[12px] text-error ring-1 ring-error/25">{error.replace(/^Error:\s*/, "")}</div>}
 
       {/* Tabs */}
-      <div className="mb-4 flex gap-1 border-b border-line-soft">
+      <div className="mb-6 flex gap-1 border-b border-line-soft">
         {([["conversation", `Conversation${comments ? ` ${comments.reduce((n, c) => n + 1 + c.replies.length, 0)}` : ""}`], ["files", `Files${files ? ` ${files.length}` : ""}`]] as const).map(([t, label]) => (
           <button key={t} onClick={() => setTab(t)} className={cn("relative h-8 px-2.5 font-mono text-[11.5px]", tab === t ? "text-fg" : "text-muted hover:text-fg-2")}>
             {label}
@@ -231,12 +237,12 @@ function Conversation({ pr, comments, onPost, busy }: { pr: BbPr; comments: BbCo
     <div className={cn(depth > 0 && "ml-8 mt-3 border-l border-line-soft pl-4")}>
       <div className="flex items-center gap-2">
         <Avatar user={c.author} size={22} />
-        <span className="text-[12.5px] font-medium text-fg">{c.author.name}</span>
+        <span className="truncate text-[12.5px] font-medium text-fg">{c.author.name}</span>
         <span className="text-[11px] text-faint">{timeAgo(c.at)}</span>
         {c.inline && <span className="flex items-center gap-1 rounded bg-surface px-1.5 font-mono text-[10.5px] text-muted ring-1 ring-line-soft"><FileCode2 size={10} /> {c.inline.path.split("/").pop()}{c.inline.line ? `:${c.inline.line}` : ""}</span>}
         {depth === 0 && <button onClick={() => setReplyTo(replyTo === c.id ? null : c.id)} className="ml-auto flex items-center gap-1 text-[11px] text-faint hover:text-fg"><Reply size={11} /> Reply</button>}
       </div>
-      <div className="selectable mt-1.5 whitespace-pre-wrap break-words pl-[30px] text-[13px] leading-relaxed text-fg-2">{c.body}</div>
+      <div className="selectable mt-2 whitespace-pre-wrap pl-[30px] [overflow-wrap:anywhere] text-[13px] leading-relaxed text-fg-2">{c.body}</div>
       {c.replies.map((r) => <One key={r.id} c={r} depth={depth + 1} />)}
       {replyTo === c.id && (
         <div className="ml-8 mt-3">
@@ -246,18 +252,18 @@ function Conversation({ pr, comments, onPost, busy }: { pr: BbPr; comments: BbCo
     </div>
   );
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {pr.description.trim() && (
         <div className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
           <div className="mb-2 font-mono text-[11px] text-faint">description</div>
-          <div className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-fg-2">{pr.description}</div>
+          <div className="selectable whitespace-pre-wrap text-[13px] leading-relaxed text-fg-2 [overflow-wrap:anywhere]">{pr.description}</div>
         </div>
       )}
       <Composer placeholder="Leave a comment…" busy={busy} onPost={(t) => onPost(t)} />
       {!comments && <Loader2 size={16} className="animate-spin text-muted" />}
       {comments?.length === 0 && <div className="flex items-center gap-2 text-[12px] text-muted"><MessageSquare size={13} /> No comments yet.</div>}
       {comments?.map((c) => (
-        <motion.div key={c.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
+        <motion.div key={c.id} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
           <One c={c} depth={0} />
         </motion.div>
       ))}
@@ -293,6 +299,23 @@ function Files({ repo, id, files }: { repo: Repo; id: number; files: BbFile[] | 
         </div>
       ))}
       {!files.length && <div className="bg-bg-2 px-4 py-6 text-center text-[12px] text-muted">No file changes.</div>}
+    </div>
+  );
+}
+
+function DetailSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-4xl space-y-6 px-8 py-10">
+      <Skeleton className="h-6 w-20 rounded-full" />
+      <Skeleton className="h-7 w-3/4" />
+      <Skeleton className="h-4 w-1/2" />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Skeleton className="h-36 rounded-xl" />
+        <Skeleton className="h-36 rounded-xl" />
+      </div>
+      <Skeleton className="h-9 w-72" />
+      <Skeleton className="h-28 rounded-xl" />
+      <Skeleton className="h-20 rounded-xl" />
     </div>
   );
 }

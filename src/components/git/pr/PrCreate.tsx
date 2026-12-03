@@ -94,8 +94,8 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
   const current = branches.find((b) => b.current)?.name;
 
   return (
-    <div className="mx-auto w-full max-w-3xl px-6 py-6">
-      <div className="mb-6 flex items-center gap-3">
+    <div className="mx-auto w-full max-w-3xl px-8 py-10">
+      <div className="mb-8 flex items-center gap-3">
         <div className="grid size-10 place-items-center rounded-xl bg-bg-2 ring-1 ring-line-soft"><GitPullRequest size={18} className="text-fg" /></div>
         <div>
           <h1 className="font-mono text-[16px] font-semibold text-fg">New pull request</h1>
@@ -104,7 +104,7 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
         <button onClick={onCancel} className={cn(smallButton, "ml-auto")}><X size={12} /></button>
       </div>
 
-      <div className="space-y-5">
+      <div className="space-y-6">
         <div className="grid items-end gap-3 sm:grid-cols-[1fr_auto_1fr]">
           <div>
             <div className="mb-1.5 font-mono text-[11px] text-muted">from</div>

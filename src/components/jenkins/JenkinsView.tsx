@@ -15,12 +15,12 @@ import { JenkinsConnect } from "./JenkinsConnect";
 import { JenkinsIcon, STATE_LABEL, StateDot, VpnBadge } from "./JenkinsBits";
 import { BuildPanel } from "./JenkinsBuild";
 import { BranchPicker, type BranchGroup } from "./BranchPicker";
+import { Breadcrumb, Skeleton, screenMotion } from "../ui/Breadcrumb";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 const leaf = (j: JobRef) => decodeURIComponent(j.segments[j.segments.length - 1] ?? j.fullName);
 const folder = (j: JobRef) => j.segments.slice(0, -1).map(decodeURIComponent).join(" / ");
 const EASE = [0.2, 0, 0, 1] as const;
-const screen = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.22, ease: EASE } };
 
 /** Jenkins tab: connect screen, or dashboard → job → build (breadcrumb on top, position remembered). */
 export function JenkinsView() {
@@ -34,8 +34,8 @@ function Connected() {
   const key = nav.job ? `${nav.job.fullName}#${nav.build ?? ""}` : "dash";
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <header className="flex items-center gap-3 border-b border-line-soft px-5 py-2.5">
-        <Breadcrumb />
+      <header className="flex items-center gap-3 border-b border-line-soft px-5 py-2">
+        <JenkinsBreadcrumb />
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden truncate font-mono text-[11px] text-faint lg:inline">{me} · {url.replace(/^https?:\/\//, "")}</span>
           <VpnBadge />
@@ -43,7 +43,7 @@ function Connected() {
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto">
         <AnimatePresence mode="wait" initial={false}>
-          <motion.div key={key} {...screen} className="min-h-full">
+          <motion.div key={key} {...screenMotion} className="min-h-full">
             {!nav.job ? <Dashboard /> : nav.build == null ? <JobScreen job={nav.job} /> : <BuildScreen job={nav.job} n={nav.build} />}
           </motion.div>
         </AnimatePresence>
@@ -52,52 +52,17 @@ function Connected() {
   );
 }
 
-function Crumb({ children, onClick, current }: { children: React.ReactNode; onClick?: () => void; current?: boolean }) {
-  return (
-    <motion.button
-      layout
-      initial={{ opacity: 0, x: -6 }}
-      animate={{ opacity: 1, x: 0 }}
-      exit={{ opacity: 0, x: -6 }}
-      transition={{ duration: 0.18, ease: EASE }}
-      disabled={!onClick}
-      onClick={onClick}
-      className={cn("flex h-7 max-w-[22rem] items-center gap-1.5 truncate rounded-md px-2 font-mono text-[12px]", current ? "font-semibold text-fg" : "text-muted hover:bg-surface hover:text-fg", !onClick && "cursor-default hover:bg-transparent")}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
-function Breadcrumb() {
+function JenkinsBreadcrumb() {
   const { job, build } = useJenkins((s) => s.nav);
-  const sep = <ChevronRight size={12} className="shrink-0 text-faint" />;
   return (
-    <nav className="flex min-w-0 items-center gap-0.5">
-      <Crumb onClick={job ? goDashboard : undefined} current={!job}>
-        <JenkinsIcon size={15} /> Jenkins
-      </Crumb>
-      <AnimatePresence initial={false}>
-        {job && folder(job) && (
-          <motion.span key="f" layout className="flex items-center gap-0.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {sep}
-            <Crumb><Folder size={11} /> {folder(job)}</Crumb>
-          </motion.span>
-        )}
-        {job && (
-          <motion.span key={`j${job.fullName}`} layout className="flex min-w-0 items-center gap-0.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {sep}
-            <Crumb onClick={build != null ? () => openBuild(null) : undefined} current={build == null}>{leaf(job)}</Crumb>
-          </motion.span>
-        )}
-        {job && build != null && (
-          <motion.span key={`b${build}`} layout className="flex items-center gap-0.5" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            {sep}
-            <Crumb current>#{build}</Crumb>
-          </motion.span>
-        )}
-      </AnimatePresence>
-    </nav>
+    <Breadcrumb
+      items={[
+        { key: "root", label: <><JenkinsIcon size={14} /> Jenkins</>, onClick: job ? goDashboard : undefined },
+        ...(job && folder(job) ? [{ key: `f${folder(job)}`, label: <><Folder size={11} /> {folder(job)}</> }] : []),
+        ...(job ? [{ key: `j${job.fullName}`, label: leaf(job), onClick: build != null ? () => openBuild(null) : undefined }] : []),
+        ...(job && build != null ? [{ key: `b${build}`, label: `#${build}` }] : []),
+      ]}
+    />
   );
 }
 
@@ -133,8 +98,8 @@ function Dashboard() {
   const shown = useMemo(() => (jobs ?? []).filter((j) => (state === "all" || j.state === state) && norm(j.fullName).includes(norm(q))), [jobs, q, state]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-10">
-      <div className="mb-8 text-center">
+    <div className="mx-auto w-full max-w-5xl px-8 py-12">
+      <div className="mb-10 text-center">
         <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.35, ease: EASE }} className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-bg-2 ring-1 ring-line-soft">
           <JenkinsIcon size={28} />
         </motion.div>
@@ -142,7 +107,7 @@ function Dashboard() {
         <p className="mt-1 text-[12.5px] text-muted">Pick a job to deploy a branch, see its history and follow the logs.</p>
       </div>
 
-      <div className="mx-auto mb-4 flex max-w-2xl items-center gap-2">
+      <div className="mx-auto mb-5 flex max-w-2xl items-center gap-2">
         <div className="flex h-11 flex-1 items-center gap-2.5 rounded-xl bg-bg-2 px-4 ring-1 ring-line focus-within:ring-fg/40">
           <Search size={15} className="text-faint" />
           <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={jobs ? `Search ${jobs.length} jobs…` : "Search jobs…"} className="w-full bg-transparent font-mono text-[13px] text-fg outline-none placeholder:text-faint" />
@@ -151,12 +116,12 @@ function Dashboard() {
         <button className={cn(smallButton, "h-11 px-3.5")} onClick={() => setTick((t) => t + 1)} title="Reload jobs"><RefreshCw size={14} /></button>
       </div>
 
-      <div className="mb-8 flex flex-wrap justify-center gap-1.5">
+      <div className="mb-10 flex flex-wrap justify-center gap-2">
         {STAT.map((s) => (
           <button
             key={s.id}
             onClick={() => setState(s.id)}
-            className={cn("flex h-7 items-center gap-1.5 rounded-full px-3 font-mono text-[11px] ring-1 transition", state === s.id ? "bg-fg text-bg ring-fg" : "text-fg-2 ring-line hover:bg-surface")}
+            className={cn("flex h-8 items-center gap-1.5 rounded-full px-3.5 font-mono text-[11.5px] ring-1 transition", state === s.id ? "bg-fg text-bg ring-fg" : "text-fg-2 ring-line hover:bg-surface")}
           >
             {s.id !== "all" && <StateDot state={s.id} />} {s.label} <span className="opacity-60">{counts[s.id] ?? 0}</span>
           </button>
@@ -164,7 +129,7 @@ function Dashboard() {
       </div>
 
       {!!openJobs.length && !q && state === "all" && (
-        <section className="mb-8">
+        <section className="mb-10">
           <div className="mb-2 font-mono text-[11px] lowercase text-faint">open</div>
           <div className="flex flex-wrap gap-2">
             {openJobs.map((j) => (
@@ -181,11 +146,11 @@ function Dashboard() {
           {error.replace(/^Error:\s*/, "")}
         </EmptyState>
       ) : !jobs ? (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-          {Array.from({ length: 9 }, (_, i) => <div key={i} className="h-[68px] animate-pulse rounded-xl bg-bg-2 ring-1 ring-line-soft" />)}
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {Array.from({ length: 9 }, (_, i) => <div key={i} className="h-[84px] animate-pulse rounded-xl bg-bg-2 ring-1 ring-line-soft" />)}
         </div>
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {shown.map((j, i) => (
             <motion.button
               key={j.fullName}
@@ -195,12 +160,12 @@ function Dashboard() {
               whileHover={{ y: -2 }}
               onClick={() => openJob(j)}
               title={j.fullName}
-              className="group flex min-w-0 items-start gap-3 rounded-xl bg-bg-2 p-3.5 text-left ring-1 ring-line-soft transition-shadow hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.6)] hover:ring-line"
+              className="group flex min-w-0 items-start gap-3 rounded-xl bg-bg-2 p-4 text-left ring-1 ring-line-soft transition-shadow hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.6)] hover:ring-line"
             >
               <StateDot state={j.state} className="mt-1.5" />
               <span className="min-w-0 flex-1">
-                <span className="line-clamp-2 break-all font-mono text-[12.5px] font-medium leading-snug text-fg">{leaf(j)}</span>
-                <span className="mt-1 flex items-center gap-1.5 font-mono text-[10.5px] text-faint">
+                <span className="line-clamp-2 font-mono text-[12.5px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{leaf(j)}</span>
+                <span className="mt-1.5 flex min-w-0 items-center gap-1.5 truncate font-mono text-[10.5px] text-faint">
                   {folder(j) && <><Folder size={10} /> {folder(j)} · </>}
                   {j.kind === "multibranch" ? <><GitBranch size={10} /> branches</> : STATE_LABEL[j.state]}
                 </span>
@@ -253,23 +218,23 @@ function JobScreen({ job }: { job: JobRef }) {
   }, [job]);
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-6 py-8">
-      <div className="mb-6 flex items-start gap-4">
+    <div className="mx-auto w-full max-w-5xl px-8 py-10">
+      <div className="mb-8 flex flex-wrap items-start gap-4">
         <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-bg-2 ring-1 ring-line-soft"><JenkinsIcon size={22} /></div>
-        <div className="min-w-0">
-          {folder(job) && <div className="mb-0.5 flex items-center gap-1 font-mono text-[11px] text-faint"><Folder size={11} /> {folder(job)}</div>}
-          <h1 className="break-all font-mono text-[18px] font-semibold leading-tight text-fg">{leaf(job)}</h1>
+        <div className="min-w-0 flex-1">
+          {folder(job) && <div className="mb-1 flex items-center gap-1 font-mono text-[11px] text-faint"><Folder size={11} /> {folder(job)}</div>}
+          <h1 className="font-mono text-[18px] font-semibold leading-snug text-fg [overflow-wrap:anywhere]">{leaf(job)}</h1>
         </div>
         <button className={cn(smallButton, "ml-auto shrink-0")} onClick={() => void openUrl(buildUrl(job.segments))}>Open in Jenkins <ArrowUpRight size={11} /></button>
       </div>
       {job.kind === "multibranch" ? (
         <div>
-          <div className="mb-2 font-mono text-[11px] lowercase text-faint">branches</div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="mb-3 font-mono text-[11px] lowercase text-faint">branches</div>
+          <div className="grid gap-3 sm:grid-cols-2">
             {!branches && <Loader2 size={16} className="animate-spin text-muted" />}
             {branches?.map((b) => (
-              <button key={b.fullName} onClick={() => openJob(b)} className="flex items-center gap-2.5 rounded-xl bg-bg-2 p-3 text-left font-mono text-[12.5px] text-fg-2 ring-1 ring-line-soft hover:text-fg hover:ring-line">
-                <StateDot state={b.state} /> {b.name} <ChevronRight size={13} className="ml-auto text-faint" />
+              <button key={b.fullName} onClick={() => openJob(b)} className="flex items-center gap-2.5 min-w-0 rounded-xl bg-bg-2 p-4 text-left font-mono text-[12.5px] text-fg-2 ring-1 ring-line-soft hover:text-fg hover:ring-line">
+                <StateDot state={b.state} /> <span className="min-w-0 truncate">{b.name}</span> <ChevronRight size={13} className="ml-auto shrink-0 text-faint" />
               </button>
             ))}
             {branches?.length === 0 && <span className="text-[12px] text-muted">No branches.</span>}
@@ -336,17 +301,24 @@ function Deploy({ job }: { job: JobRef }) {
 
   const last = detail?.builds[0];
   const lastOk = detail?.builds.find((b) => b.state === "success");
-  if (!detail && !error) return <div className="grid place-items-center py-16 text-muted"><Loader2 size={18} className="animate-spin" /></div>;
+  if (!detail && !error)
+    return (
+      <div className="space-y-8">
+        <div className="grid gap-3 sm:grid-cols-3">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[84px] rounded-xl" />)}</div>
+        <Skeleton className="h-40 rounded-xl" />
+        <div className="space-y-2">{[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-12 rounded-lg" />)}</div>
+      </div>
+    );
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {detail && (
-        <div className="grid gap-2 sm:grid-cols-3">
+        <div className="grid gap-3 sm:grid-cols-3">
           {[
             { k: "Last build", v: last ? `#${last.number} · ${STATE_LABEL[last.state]}` : "—", s: last?.state, sub: last?.at ? timeAgo(last.at) : "" },
             { k: "Last success", v: lastOk ? `#${lastOk.number}` : "—", s: lastOk ? ("success" as const) : undefined, sub: lastOk?.at ? timeAgo(lastOk.at) : "" },
             { k: "Builds shown", v: String(detail.builds.length), sub: `${detail.builds.filter((b) => b.state === "failed").length} failed` },
           ].map((c, i) => (
-            <motion.div key={c.k} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, ease: EASE }} className="rounded-xl bg-bg-2 px-4 py-3 ring-1 ring-line-soft">
+            <motion.div key={c.k} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.05, ease: EASE }} className="min-w-0 rounded-xl bg-bg-2 px-5 py-4 ring-1 ring-line-soft">
               <div className="font-mono text-[10.5px] lowercase text-faint">{c.k}</div>
               <div className="mt-1 flex items-center gap-2 font-mono text-[13.5px] font-semibold text-fg">{c.s && <StateDot state={c.s} />}{c.v}</div>
               <div className="text-[11px] text-muted">{c.sub}</div>
@@ -355,10 +327,10 @@ function Deploy({ job }: { job: JobRef }) {
         </div>
       )}
 
-      <div className="rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
-        <div className="mb-3 font-mono text-[11px] lowercase text-faint">deploy</div>
+      <div className="rounded-xl bg-bg-2 p-6 ring-1 ring-line-soft">
+        <div className="mb-4 font-mono text-[11px] lowercase text-faint">deploy</div>
         {detail && !!detail.params.length && (
-          <div className="mb-4 grid gap-3 sm:grid-cols-2">
+          <div className="mb-5 grid gap-4 sm:grid-cols-2">
             {detail.params.map((p) => (
               <label key={p.name} className={cn("block", p === bp && "sm:col-span-2")}>
                 <div className="mb-1 font-mono text-[11px] text-muted" title={p.description}>{p.name}</div>
@@ -394,7 +366,7 @@ function Deploy({ job }: { job: JobRef }) {
 
       {detail && (
         <section>
-          <div className="mb-2 font-mono text-[11px] lowercase text-faint">history</div>
+          <div className="mb-3 font-mono text-[11px] lowercase text-faint">history</div>
           <div className="overflow-hidden rounded-xl ring-1 ring-line-soft">
             {detail.builds.map((b, i) => (
               <motion.button
@@ -403,16 +375,16 @@ function Deploy({ job }: { job: JobRef }) {
                 animate={{ opacity: 1 }}
                 transition={{ delay: Math.min(i, 15) * 0.02 }}
                 onClick={() => openBuild(b.number)}
-                className="group grid w-full grid-cols-[16px_64px_90px_1fr_auto] items-center gap-3 border-b border-line-soft bg-bg-2 px-4 py-2.5 text-left last:border-b-0 hover:bg-surface"
+                className="group flex w-full items-center gap-4 border-b border-line-soft bg-bg-2 px-5 py-3.5 text-left last:border-b-0 hover:bg-surface"
               >
                 <StateDot state={b.state} />
-                <span className="font-mono text-[12.5px] font-semibold text-fg">#{b.number}</span>
-                <span className="text-[12px] text-muted">{STATE_LABEL[b.state]}</span>
+                <span className="w-14 shrink-0 font-mono text-[12.5px] font-semibold text-fg">#{b.number}</span>
+                <span className="w-20 shrink-0 text-[12px] text-muted">{STATE_LABEL[b.state]}</span>
                 <span className="min-w-0 truncate font-mono text-[11.5px] text-fg-2">
                   {bp && b.params[bp.name] && <><GitBranch size={10} className="mr-1 inline text-faint" />{b.params[bp.name]}</>}
                   <span className="text-faint">{[b.by, b.durationMs ? duration(b.durationMs) : ""].filter(Boolean).map((x) => ` · ${x}`).join("")}</span>
                 </span>
-                <span className="flex items-center gap-2 text-[11px] text-faint">
+                <span className="flex shrink-0 items-center gap-2 text-[11px] text-faint">
                   {b.at ? timeAgo(b.at) : ""}
                   <ChevronRight size={13} className="opacity-0 transition-opacity group-hover:opacity-100" />
                 </span>
@@ -430,7 +402,7 @@ function Deploy({ job }: { job: JobRef }) {
 
 function BuildScreen({ job, n }: { job: JobRef; n: number }) {
   return (
-    <div className="mx-auto w-full max-w-6xl px-6 py-6">
+    <div className="mx-auto w-full max-w-6xl px-8 py-8">
       <BuildPanel job={job} n={n} onDone={() => undefined} />
     </div>
   );
