@@ -12,20 +12,28 @@ interface Persisted {
   user: string;
   me: string | null;
   /** Last job list (for ⌘K quick access before the tab is opened). */
-  jobs: { fullName: string; segments: string[]; kind: string }[];
+  jobs: JobRef[];
+  /** Where the Jenkins tab is: dashboard, a job, or one build of it. Restored when you come back. */
+  nav: { job: JobRef | null; build: number | null };
+  /** Jobs opened as sidebar tabs (closable). */
+  openJobs: JobRef[];
+}
+export interface JobRef {
+  fullName: string;
+  segments: string[];
+  kind: string;
 }
 interface JenkinsState extends Persisted {
-  /** Job to open when the Jenkins tab shows (from ⌘K). */
-  focusJob: string | null;
+
   /** null until the first check. */
   vpn: boolean | null;
 }
 
 export const useJenkins = create<JenkinsState>()(
-  persist((): JenkinsState => ({ url: "", user: "", me: null, jobs: [], vpn: null, focusJob: null }), {
+  persist((): JenkinsState => ({ url: "", user: "", me: null, jobs: [], nav: { job: null, build: null }, openJobs: [], vpn: null }), {
     ...persistOptions,
     name: "orbitr.jenkins",
-    partialize: (s): Persisted => ({ url: s.url, user: s.user, me: s.me, jobs: s.jobs }),
+    partialize: (s): Persisted => ({ url: s.url, user: s.user, me: s.me, jobs: s.jobs, nav: s.nav, openJobs: s.openJobs }),
   }),
 );
 
@@ -52,7 +60,7 @@ export async function connect(rawUrl: string, user: string, token: string) {
 export async function disconnect() {
   const { url, user } = useJenkins.getState();
   await invoke("jenkins_disconnect", { url, user }).catch(() => undefined);
-  useJenkins.setState({ me: null, jobs: [] });
+  useJenkins.setState({ me: null, jobs: [], openJobs: [], nav: { job: null, build: null } });
 }
 
 export const checkVpn = () => (isTauri ? invoke<boolean>("jenkins_vpn").then((vpn) => useJenkins.setState({ vpn }), () => undefined) : Promise.resolve());
@@ -125,6 +133,33 @@ export const stopBuild = (segments: string[], n: number) => send("POST", `${jobP
 export const buildUrl = (segments: string[], n?: number) => `${useJenkins.getState().url}/${jobPath(segments)}/${n ?? ""}`;
 
 export function openJenkins(job?: string) {
-  if (job) useJenkins.setState({ focusJob: job });
+  if (job) {
+    const j = useJenkins.getState().jobs.find((x) => x.fullName === job);
+    if (j) useJenkins.setState((s) => ({ nav: { job: refOf(j), build: null }, openJobs: s.openJobs.some((x) => x.fullName === j.fullName) ? s.openJobs : [...s.openJobs, refOf(j)] }));
+  }
   void import("../../stores/tabStore").then(({ useTabs }) => useTabs.getState().open({ type: "jenkins" }));
+}
+
+// ---- Navigation inside the Jenkins tab ----
+
+const refOf = (j: JobRef): JobRef => ({ fullName: j.fullName, segments: j.segments, kind: j.kind });
+
+export const goDashboard = () => useJenkins.setState({ nav: { job: null, build: null } });
+
+/** Opens a job (and adds it to the sidebar tabs). */
+export function openJob(j: JobRef, build: number | null = null) {
+  const ref = refOf(j);
+  useJenkins.setState((s) => ({
+    nav: { job: ref, build },
+    openJobs: s.openJobs.some((x) => x.fullName === ref.fullName) ? s.openJobs : [...s.openJobs, ref],
+  }));
+  openJenkins();
+}
+export const openBuild = (n: number | null) => useJenkins.setState((s) => ({ nav: { ...s.nav, build: n } }));
+
+export function closeJob(fullName: string) {
+  useJenkins.setState((s) => ({
+    openJobs: s.openJobs.filter((x) => x.fullName !== fullName),
+    nav: s.nav.job?.fullName === fullName ? { job: null, build: null } : s.nav,
+  }));
 }

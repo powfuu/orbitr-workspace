@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { AlertTriangle, ArrowUpRight, Bot, Check, ChevronRight, Copy, Search, Square, WrapText } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { buildInfo, buildUrl, logChunk, stages as loadStages, stopBuild, type Job } from "../../features/jenkins/jenkins";
+import { buildInfo, buildUrl, logChunk, stages as loadStages, stopBuild, type JobRef as Job } from "../../features/jenkins/jenkins";
 import { cleanLog, duration, errorExcerpt, isErrorLine, isWarnLine, markSkipped, type JenkinsBuild, type JenkinsStage } from "../../features/jenkins/jenkinsParse";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";

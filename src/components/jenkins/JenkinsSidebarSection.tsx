@@ -1,18 +1,39 @@
-import { LayoutList } from "lucide-react";
-import { openJenkins, useJenkins } from "../../features/jenkins/jenkins";
+import { LayoutDashboard } from "lucide-react";
+import { closeJob, goDashboard, openJenkins, openJob, useJenkins } from "../../features/jenkins/jenkins";
 import { useActiveTabs } from "../../stores/tabStore";
 import { SidebarSection } from "../sidebar/SidebarSection";
 import { SidebarItem } from "../sidebar/SidebarItem";
 import { JenkinsIcon, VpnBadge } from "./JenkinsBits";
 
-/** Sidebar: open Jenkins, with the live VPN state. */
+/** Sidebar: Dashboard (always there) + one closable tab per job you opened. */
 export function JenkinsSidebarSection() {
   const me = useJenkins((s) => s.me);
+  const nav = useJenkins((s) => s.nav);
+  const openJobs = useJenkins((s) => s.openJobs);
   const g = useActiveTabs();
   const on = g.tabs.find((t) => t.id === g.activeTabId)?.target.type === "jenkins";
   return (
-    <SidebarSection id="jenkins" icon={JenkinsIcon} title="Jenkins" count={0} defaultCollapsed>
-      <SidebarItem icon={<LayoutList size={14} className="text-muted" />} label={me ? "Deploys" : "Connect Jenkins"} active={on} onClick={() => openJenkins()} trailing={<VpnBadge />} />
+    <SidebarSection id="jenkins" icon={JenkinsIcon} title="Jenkins" count={openJobs.length} defaultCollapsed>
+      <SidebarItem
+        icon={<LayoutDashboard size={14} className="text-muted" />}
+        label={me ? "Dashboard" : "Connect Jenkins"}
+        active={on && !nav.job}
+        onClick={() => (goDashboard(), openJenkins())}
+        trailing={<VpnBadge />}
+      />
+      {me &&
+        openJobs.map((j) => (
+          <SidebarItem
+            key={j.fullName}
+            icon={<JenkinsIcon size={13} />}
+            label={decodeURIComponent(j.segments[j.segments.length - 1] ?? j.fullName)}
+            tooltip={j.fullName}
+            active={on && nav.job?.fullName === j.fullName}
+            onClick={() => openJob(j, nav.job?.fullName === j.fullName ? nav.build : null)}
+            onClose={() => closeJob(j.fullName)}
+            closeLabel="Close job"
+          />
+        ))}
     </SidebarSection>
   );
 }
