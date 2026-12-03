@@ -8,7 +8,7 @@ import { SidebarItem } from "../sidebar/SidebarItem";
 import { JiraIcon } from "./JiraLogo";
 
 /** Sidebar: open Jira, and your tasks in the current sprint (a branch icon when you have a branch for it). */
-export function JiraSidebarSection() {
+export function JiraSidebarSection({ filter = "" }: { filter?: string }) {
   const me = useJira((s) => s.me);
   const inboxAt = useJira((s) => s.inboxAt);
   const branchKeys = useJira((s) => s.branchKeys);
@@ -32,7 +32,7 @@ export function JiraSidebarSection() {
         </div>
       )}
       {me && issues?.length === 0 && <SidebarHint>Nothing assigned to you in the current sprint.</SidebarHint>}
-      {issues?.map((i) => {
+      {issues?.filter((i) => !filter || `${i.key} ${i.summary}`.toLowerCase().includes(filter)).map((i) => {
         const hasBranch = branchKeys.includes(i.key);
         return (
           <SidebarItem

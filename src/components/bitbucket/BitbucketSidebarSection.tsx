@@ -10,7 +10,7 @@ import type { LucideIcon } from "lucide-react";
 export const BitbucketIcon = BitbucketLogo as unknown as LucideIcon;
 
 /** Sidebar: Dashboard (always there) + one closable tab per repository you opened. */
-export function BitbucketSidebarSection() {
+export function BitbucketSidebarSection({ filter = "" }: { filter?: string }) {
   const me = useBitbucket((s) => s.me);
   const nav = useBbBrowse((s) => s.nav);
   const openRepos = useBbBrowse((s) => s.openRepos);
@@ -21,7 +21,7 @@ export function BitbucketSidebarSection() {
     <SidebarSection id="bitbucket" icon={BitbucketIcon} title="Bitbucket" count={openRepos.length} defaultCollapsed>
       <SidebarItem icon={<LayoutDashboard size={14} className="text-muted" />} label={me ? "Dashboard" : "Connect Bitbucket"} active={on && !nav.repo} onClick={() => (bbHome(), openBitbucket())} />
       {me &&
-        openRepos.map((r) => (
+        openRepos.filter((r) => !filter || `${r.workspace}/${r.name}`.toLowerCase().includes(filter)).map((r) => (
           <SidebarItem
             key={`${r.workspace}/${r.slug}`}
             icon={<FolderGit2 size={13} className="text-muted" />}

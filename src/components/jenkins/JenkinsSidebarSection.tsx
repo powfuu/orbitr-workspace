@@ -6,7 +6,7 @@ import { SidebarItem } from "../sidebar/SidebarItem";
 import { JenkinsIcon, VpnBadge } from "./JenkinsBits";
 
 /** Sidebar: Dashboard (always there) + one closable tab per job you opened. */
-export function JenkinsSidebarSection() {
+export function JenkinsSidebarSection({ filter = "" }: { filter?: string }) {
   const me = useJenkins((s) => s.me);
   const nav = useJenkins((s) => s.nav);
   const openJobs = useJenkins((s) => s.openJobs);
@@ -22,7 +22,7 @@ export function JenkinsSidebarSection() {
         trailing={<VpnBadge />}
       />
       {me &&
-        openJobs.map((j) => (
+        openJobs.filter((j) => !filter || j.fullName.toLowerCase().includes(filter)).map((j) => (
           <SidebarItem
             key={j.fullName}
             icon={<JenkinsIcon size={13} />}

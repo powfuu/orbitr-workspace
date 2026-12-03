@@ -101,6 +101,20 @@ export function Sidebar() {
           onClick={() => useTabs.getState().open({ type: "news" })}
         />
       </div>
+      <div className="px-3 pt-2">
+        <label className="flex h-7 items-center gap-2 rounded-md bg-bg px-2 ring-1 ring-line-soft transition focus-within:ring-accent/50">
+          <span className="font-mono text-[12px] text-success">❯</span>
+          <input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+            data-session-search
+            placeholder="filter everything…"
+            className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-fg outline-none placeholder:text-faint"
+          />
+        </label>
+      </div>
+
       <div className="-mx-0 [&>section]:pt-1">
           <SidebarSection id="git" icon={GitBranch} title="Git" count={gitProjects.length}>
           {gitProjects.length === 0 ? (
@@ -109,19 +123,6 @@ export function Sidebar() {
             <GitOverview projects={gitProjects} activeId={activeTarget?.type === "git" ? activeTarget.id : undefined} />
           )}
         </SidebarSection>
-      </div>
-
-      <div className="px-3 pt-2">
-        <label className="flex h-7 items-center gap-2 rounded-md bg-bg px-2 ring-1 ring-line-soft transition focus-within:ring-accent/50">
-          <span className="font-mono text-[12px] text-success">❯</span>
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            data-session-search
-            placeholder="search sessions"
-            className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-fg outline-none placeholder:text-faint"
-          />
-        </label>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto pb-3">
@@ -298,9 +299,9 @@ export function Sidebar() {
           )}
         </SidebarSection>
 
-        <JiraSidebarSection />
-        <BitbucketSidebarSection />
-        <JenkinsSidebarSection />
+        <JiraSidebarSection filter={q} />
+        <BitbucketSidebarSection filter={q} />
+        <JenkinsSidebarSection filter={q} />
       </div>
 
       <div className="flex h-10 shrink-0 items-center justify-between border-t border-line-soft px-2">
