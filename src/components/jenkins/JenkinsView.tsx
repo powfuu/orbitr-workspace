@@ -1,8 +1,8 @@
-import { ArrowUpRight, GitBranch, Loader2, Play, RefreshCw, Search, Square, WifiOff } from "lucide-react";
+import { ArrowUpRight, Folder, GitBranch, Loader2, Play, RefreshCw, Search, WifiOff } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { branchesOf, buildInfo, buildUrl, jobDetail, listJobs, logChunk, stages as loadStages, startBuild, stopBuild, useJenkins, waitForBuild, type Job, type JobDetail } from "../../features/jenkins/jenkins";
-import { branchParam, duration, type JenkinsBuild, type JenkinsStage } from "../../features/jenkins/jenkinsParse";
+import { useEffect, useMemo, useState } from "react";
+import { branchesOf, buildUrl, jobDetail, listJobs, startBuild, useJenkins, waitForBuild, type Job, type JobDetail } from "../../features/jenkins/jenkins";
+import { branchParam, duration } from "../../features/jenkins/jenkinsParse";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { branchService } from "../../services/git";
 import { isTauri } from "../../lib/platform";
@@ -12,8 +12,11 @@ import { confirmDialog } from "../ui/ConfirmDialog";
 import { EmptyState, smallButton } from "../jira/JiraBits";
 import { JenkinsConnect } from "./JenkinsConnect";
 import { JenkinsIcon, STATE_LABEL, StateDot, VpnBadge } from "./JenkinsBits";
+import { BuildPanel } from "./JenkinsBuild";
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+const leaf = (j: Job) => j.segments[j.segments.length - 1] ?? j.name;
+const folder = (j: Job) => j.segments.slice(0, -1).join(" / ");
 
 /** Jenkins tab: connect screen, or jobs on the left and the selected job (deploy, builds, live log) on the right. */
 export function JenkinsView() {
@@ -23,7 +26,7 @@ export function JenkinsView() {
 }
 
 function Connected() {
-  const { me, url, vpn } = useJenkins();
+  const { me, url, vpn, focusJob } = useJenkins();
   const [jobs, setJobs] = useState<Job[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
@@ -35,12 +38,20 @@ function Connected() {
     listJobs().then(setJobs, (e) => setError(String(e)));
   }, [tick, vpn]);
 
+  // ⌘K → "Jenkins: <job>" lands here.
+  useEffect(() => {
+    if (!focusJob || !jobs) return;
+    const j = jobs.find((x) => x.fullName === focusJob);
+    if (j) setSel(j);
+    useJenkins.setState({ focusJob: null });
+  }, [focusJob, jobs]);
+
   const shown = useMemo(() => (jobs ?? []).filter((j) => norm(j.fullName).includes(norm(filter))), [jobs, filter]);
 
   return (
     <div className="flex h-full min-h-0 flex-col">
       <header className="flex items-center gap-3 border-b border-line-soft px-5 py-3">
-        <JenkinsIcon size={16} className="text-fg" />
+        <JenkinsIcon size={18} />
         <div className="min-w-0">
           <div className="font-mono text-[13px] font-semibold text-fg">Jenkins</div>
           <div className="truncate text-[11px] text-muted">{me} · {url}</div>
@@ -51,11 +62,11 @@ function Connected() {
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-72 shrink-0 flex-col border-r border-line-soft">
+        <aside className="flex w-64 shrink-0 flex-col border-r border-line-soft">
           <div className="p-3">
-            <div className="flex h-8 items-center gap-2 rounded-md bg-bg px-2.5 ring-1 ring-line">
+            <div className="flex h-8 items-center gap-2 rounded-md bg-bg px-2.5 ring-1 ring-line focus-within:ring-fg/40">
               <Search size={12} className="text-faint" />
-              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder="Filter jobs" className="w-full bg-transparent font-mono text-[12px] text-fg outline-none placeholder:text-faint" />
+              <input value={filter} onChange={(e) => setFilter(e.target.value)} placeholder={jobs ? `Filter ${jobs.length} jobs` : "Filter jobs"} className="w-full bg-transparent font-mono text-[12px] text-fg outline-none placeholder:text-faint" />
             </div>
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -66,19 +77,29 @@ function Connected() {
             ) : !jobs ? (
               <div className="grid place-items-center py-10 text-muted"><Loader2 size={16} className="animate-spin" /></div>
             ) : (
-              shown.map((j) => (
-                <button key={j.fullName} onClick={() => setSel(j)} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left", sel?.fullName === j.fullName ? "bg-fg text-bg" : "text-fg-2 hover:bg-surface")}>
-                  <StateDot state={j.state} />
-                  <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{j.fullName}</span>
-                  {j.kind === "multibranch" && <GitBranch size={11} className="shrink-0 opacity-60" />}
-                </button>
-              ))
+              shown.map((j) => {
+                const on = sel?.fullName === j.fullName;
+                return (
+                  <button key={j.fullName} onClick={() => setSel(j)} title={j.fullName} className={cn("flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left", on ? "bg-fg text-bg" : "text-fg-2 hover:bg-surface")}>
+                    <StateDot state={j.state} className="mt-1.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-mono text-[12px] font-medium">{leaf(j)}</span>
+                      {folder(j) && <span className={cn("block truncate font-mono text-[10.5px]", on ? "text-bg/60" : "text-faint")}>{folder(j)}</span>}
+                    </span>
+                    {j.kind === "multibranch" && <GitBranch size={11} className="mt-1 shrink-0 opacity-60" />}
+                  </button>
+                );
+              })
             )}
             {jobs && !shown.length && !error && <div className="px-3 py-6 text-center text-[12px] text-muted">No jobs match.</div>}
           </div>
         </aside>
         <main className="min-w-0 flex-1 overflow-y-auto">
-          {sel ? <JobPanel key={sel.fullName} job={sel} /> : <EmptyState icon={JenkinsIcon} title="Pick a job">Choose the job you deploy with. Parameters, recent builds and live logs show here.</EmptyState>}
+          {sel ? (
+            <JobPanel key={sel.fullName} job={sel} />
+          ) : (
+            <EmptyState icon={JenkinsIcon} title="Pick a job">Choose the job you deploy with — or press ⌘K and type the project name to jump straight to it.</EmptyState>
+          )}
         </main>
       </div>
     </div>
@@ -106,9 +127,12 @@ function JobPanel({ job }: { job: Job }) {
 
   return (
     <div className="p-5">
-      <div className="mb-4 flex items-center gap-2">
-        <h2 className="truncate font-mono text-[15px] font-semibold text-fg">{job.fullName}</h2>
-        <button className={cn(smallButton, "ml-auto")} onClick={() => void openUrl(buildUrl(job.segments))}>Open in Jenkins <ArrowUpRight size={11} /></button>
+      <div className="mb-5 flex items-start gap-3">
+        <div className="min-w-0">
+          {folder(job) && <div className="mb-0.5 flex items-center gap-1 font-mono text-[11px] text-faint"><Folder size={11} /> {folder(job)}</div>}
+          <h2 className="break-all font-mono text-[16px] font-semibold text-fg">{leaf(job)}</h2>
+        </div>
+        <button className={cn(smallButton, "ml-auto shrink-0")} onClick={() => void openUrl(buildUrl(job.segments))}>Open in Jenkins <ArrowUpRight size={11} /></button>
       </div>
       {job.kind === "multibranch" && (
         <div className="mb-5">
@@ -124,7 +148,7 @@ function JobPanel({ job }: { job: Job }) {
           </div>
         </div>
       )}
-      {target && <Deploy key={target.fullName} job={target} label={job.kind === "multibranch" ? target.name : job.fullName} />}
+      {target && <Deploy key={target.fullName} job={target} label={job.kind === "multibranch" ? target.name : leaf(job)} />}
     </div>
   );
 }
@@ -157,10 +181,9 @@ function Deploy({ job, label }: { job: Job; label: string }) {
     if (!(await confirmDialog({ title: `Deploy ${label}`, message: shownParams ? `Start a build with:\n${shownParams}` : "Start a build now?", okLabel: "Deploy", danger: false }))) return;
     setBusy("Queued…");
     setError(null);
-    const signal = { stop: false };
     try {
       const id = await startBuild(job.segments, detail?.params.length ? values : null);
-      const n = id ? await waitForBuild(id, (why) => setBusy(why || "Waiting in queue…"), signal) : null;
+      const n = id ? await waitForBuild(id, (why) => setBusy(why || "Waiting in queue…"), { stop: false }) : null;
       if (n) setBuild(n);
       setTick((t) => t + 1);
     } catch (e) {
@@ -173,129 +196,73 @@ function Deploy({ job, label }: { job: Job; label: string }) {
   if (!detail && !error) return <div className="py-8 text-muted"><Loader2 size={16} className="animate-spin" /></div>;
   return (
     <div className="space-y-5">
-      {detail && !!detail.params.length && (
-        <div className="grid gap-3 rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft sm:grid-cols-2">
-          {detail.params.map((p) => (
-            <label key={p.name} className="block">
-              <div className="mb-1 font-mono text-[11px] text-muted" title={p.description}>{p.name}</div>
-              {p.type === "choice" ? (
-                <select value={values[p.name] ?? ""} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} className="h-8 w-full rounded-md bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none">
-                  {p.choices.map((c) => <option key={c}>{c}</option>)}
-                </select>
-              ) : p.type === "boolean" ? (
-                <input type="checkbox" checked={values[p.name] === "true"} onChange={(e) => setValues({ ...values, [p.name]: String(e.target.checked) })} className="size-4 accent-fg" />
-              ) : (
-                <>
-                  <input
-                    type={p.type === "password" ? "password" : "text"}
-                    list={p === bp ? `br-${job.fullName}` : undefined}
-                    value={values[p.name] ?? ""}
-                    onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
-                    className="h-8 w-full rounded-md bg-bg px-2.5 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-fg/40"
-                  />
-                  {p === bp && <datalist id={`br-${job.fullName}`}>{branches.map((b) => <option key={b} value={b} />)}</datalist>}
-                </>
-              )}
-            </label>
-          ))}
+      <div className="rounded-xl bg-bg-2 p-4 ring-1 ring-line-soft">
+        {detail && !!detail.params.length && (
+          <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {detail.params.map((p) => (
+              <label key={p.name} className="block">
+                <div className="mb-1 font-mono text-[11px] text-muted" title={p.description}>{p.name}</div>
+                {p.type === "choice" ? (
+                  <select value={values[p.name] ?? ""} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} className="h-8 w-full rounded-md bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none">
+                    {p.choices.map((c) => <option key={c}>{c}</option>)}
+                  </select>
+                ) : p.type === "boolean" ? (
+                  <input type="checkbox" checked={values[p.name] === "true"} onChange={(e) => setValues({ ...values, [p.name]: String(e.target.checked) })} className="size-4 accent-fg" />
+                ) : (
+                  <>
+                    <input
+                      type={p.type === "password" ? "password" : "text"}
+                      list={p === bp ? `br-${job.fullName}` : undefined}
+                      value={values[p.name] ?? ""}
+                      onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
+                      className="h-8 w-full rounded-md bg-bg px-2.5 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-fg/40"
+                    />
+                    {p === bp && <datalist id={`br-${job.fullName}`}>{branches.map((b) => <option key={b} value={b} />)}</datalist>}
+                  </>
+                )}
+              </label>
+            ))}
+          </div>
+        )}
+        <div className="flex items-center gap-3">
+          <button disabled={!!busy || !detail?.buildable} onClick={() => void deploy()} className="flex h-9 items-center gap-2 rounded-lg bg-fg px-4 text-[13px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
+            {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {busy ? "Starting…" : `Deploy ${label}`}
+          </button>
+          {busy && <span className="truncate text-[12px] text-muted">{busy}</span>}
+          {detail && !detail.buildable && <span className="text-[12px] text-muted">This job is disabled in Jenkins.</span>}
         </div>
-      )}
-      <div className="flex items-center gap-3">
-        <button disabled={!!busy || !detail?.buildable} onClick={() => void deploy()} className="flex h-9 items-center gap-2 rounded-lg bg-fg px-4 text-[13px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
-          {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {busy ? "Starting…" : "Deploy"}
-        </button>
-        {busy && <span className="truncate text-[12px] text-muted">{busy}</span>}
-        {detail && !detail.buildable && <span className="text-[12px] text-muted">This job is disabled in Jenkins.</span>}
       </div>
       {error && <div className="rounded-md bg-error/10 px-3 py-2 text-[12px] text-error ring-1 ring-error/25">{error.replace(/^Error:\s*/, "")}</div>}
 
       {detail && (
-        <div className="grid gap-4 lg:grid-cols-[220px_1fr]">
+        <div className="grid items-start gap-5 xl:grid-cols-[240px_1fr]">
           <div>
             <div className="mb-2 font-mono text-[11px] text-muted">Recent builds</div>
             <div className="space-y-0.5">
-              {detail.builds.map((b) => (
-                <button key={b.number} onClick={() => setBuild(b.number)} className={cn("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left", build === b.number ? "bg-surface-2 text-fg" : "text-fg-2 hover:bg-surface")}>
-                  <StateDot state={b.state} />
-                  <span className="font-mono text-[12px]">#{b.number}</span>
-                  <span className="ml-auto truncate text-[11px] text-faint">{b.at ? timeAgo(b.at) : ""}</span>
-                </button>
-              ))}
+              {detail.builds.map((b) => {
+                const br = bp ? b.params[bp.name] : undefined;
+                return (
+                  <button key={b.number} onClick={() => setBuild(b.number)} className={cn("flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left", build === b.number ? "bg-surface-2 text-fg ring-1 ring-line" : "text-fg-2 hover:bg-surface")}>
+                    <StateDot state={b.state} className="mt-1.5" />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex items-baseline gap-2">
+                        <span className="font-mono text-[12px] font-medium">#{b.number}</span>
+                        <span className="text-[11px] text-muted">{STATE_LABEL[b.state]}</span>
+                        <span className="ml-auto shrink-0 text-[10.5px] text-faint">{b.at ? timeAgo(b.at) : ""}</span>
+                      </span>
+                      <span className="block truncate text-[10.5px] text-faint">
+                        {[br, b.by, b.durationMs ? duration(b.durationMs) : ""].filter(Boolean).join(" · ")}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
               {!detail.builds.length && <div className="text-[12px] text-muted">No builds yet.</div>}
             </div>
           </div>
           {build != null && <BuildPanel key={build} job={job} n={build} onDone={() => setTick((t) => t + 1)} />}
         </div>
       )}
-    </div>
-  );
-}
-
-/** One build: status, stages and the log, refreshed every 2 s while it runs. */
-function BuildPanel({ job, n, onDone }: { job: Job; n: number; onDone: () => void }) {
-  const [info, setInfo] = useState<JenkinsBuild | null>(null);
-  const [stages, setStages] = useState<JenkinsStage[]>([]);
-  const [log, setLog] = useState("");
-  const logRef = useRef<HTMLPreElement>(null);
-
-  useEffect(() => {
-    let start = 0;
-    let alive = true;
-    let timer = 0;
-    let wasRunning = false;
-    const poll = async () => {
-      try {
-        const [b, st, chunk] = await Promise.all([buildInfo(job.segments, n), loadStages(job.segments, n), logChunk(job.segments, n, start)]);
-        if (!alive) return;
-        start = chunk.next;
-        setInfo(b);
-        setStages(st);
-        if (chunk.text) setLog((l) => (l + chunk.text).slice(-400_000));
-        wasRunning ||= b.state === "running";
-        if (b.state === "running" || chunk.more) timer = window.setTimeout(() => void poll(), 2000);
-        else if (wasRunning) onDone();
-      } catch {
-        if (alive) timer = window.setTimeout(() => void poll(), 5000);
-      }
-    };
-    void poll();
-    return () => {
-      alive = false;
-      clearTimeout(timer);
-    };
-  }, [job, n]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => {
-    const el = logRef.current;
-    if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 80) el.scrollTop = el.scrollHeight;
-  }, [log]);
-
-  return (
-    <div className="min-w-0 rounded-xl bg-bg-2 ring-1 ring-line-soft">
-      <div className="flex items-center gap-2 border-b border-line-soft px-4 py-2.5">
-        {info && <StateDot state={info.state} />}
-        <span className="font-mono text-[12.5px] font-semibold text-fg">#{n}</span>
-        {info && <span className="text-[12px] text-muted">{STATE_LABEL[info.state]}{info.by ? ` · ${info.by}` : ""}{info.durationMs ? ` · ${duration(info.durationMs)}` : ""}</span>}
-        <div className="ml-auto flex gap-1.5">
-          {info?.state === "running" && (
-            <button className={cn(smallButton, "text-error ring-error/40")} onClick={() => void confirmDialog({ title: `Stop #${n}`, message: "Abort this build in Jenkins?", okLabel: "Stop" }).then((ok) => void (ok && stopBuild(job.segments, n)))}>
-              <Square size={11} /> Stop
-            </button>
-          )}
-          <button className={smallButton} onClick={() => void openUrl(buildUrl(job.segments, n))}><ArrowUpRight size={11} /></button>
-        </div>
-      </div>
-      {!!stages.length && (
-        <div className="flex flex-wrap gap-1.5 border-b border-line-soft px-4 py-2.5">
-          {stages.map((s, i) => (
-            <span key={i} className="flex items-center gap-1.5 rounded-md bg-bg px-2 py-1 font-mono text-[11px] text-fg-2 ring-1 ring-line-soft">
-              <StateDot state={s.state} /> {s.name}
-              {s.durationMs > 0 && <span className="text-faint">{duration(s.durationMs)}</span>}
-            </span>
-          ))}
-        </div>
-      )}
-      <pre ref={logRef} className="selectable max-h-[460px] overflow-auto whitespace-pre-wrap break-all px-4 py-3 font-mono text-[11.5px] leading-relaxed text-fg-2">{log || "…"}</pre>
     </div>
   );
 }

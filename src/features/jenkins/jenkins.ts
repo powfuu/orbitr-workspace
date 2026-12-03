@@ -11,17 +11,21 @@ interface Persisted {
   url: string;
   user: string;
   me: string | null;
+  /** Last job list (for ⌘K quick access before the tab is opened). */
+  jobs: { fullName: string; segments: string[]; kind: string }[];
 }
 interface JenkinsState extends Persisted {
+  /** Job to open when the Jenkins tab shows (from ⌘K). */
+  focusJob: string | null;
   /** null until the first check. */
   vpn: boolean | null;
 }
 
 export const useJenkins = create<JenkinsState>()(
-  persist((): JenkinsState => ({ url: "", user: "", me: null, vpn: null }), {
+  persist((): JenkinsState => ({ url: "", user: "", me: null, jobs: [], vpn: null, focusJob: null }), {
     ...persistOptions,
     name: "orbitr.jenkins",
-    partialize: (s): Persisted => ({ url: s.url, user: s.user, me: s.me }),
+    partialize: (s): Persisted => ({ url: s.url, user: s.user, me: s.me, jobs: s.jobs }),
   }),
 );
 
@@ -48,7 +52,7 @@ export async function connect(rawUrl: string, user: string, token: string) {
 export async function disconnect() {
   const { url, user } = useJenkins.getState();
   await invoke("jenkins_disconnect", { url, user }).catch(() => undefined);
-  useJenkins.setState({ me: null });
+  useJenkins.setState({ me: null, jobs: [] });
 }
 
 export const checkVpn = () => (isTauri ? invoke<boolean>("jenkins_vpn").then((vpn) => useJenkins.setState({ vpn }), () => undefined) : Promise.resolve());
@@ -64,7 +68,9 @@ export type Job = JenkinsJob & { segments: string[] };
 
 export async function listJobs(): Promise<Job[]> {
   const r = await get<{ jobs?: Parameters<typeof flattenJobs>[0] }>(`api/json?tree=${JOBS_TREE}`);
-  return flattenJobs(r.jobs);
+  const jobs = flattenJobs(r.jobs);
+  useJenkins.setState({ jobs: jobs.map((j) => ({ fullName: j.fullName, segments: j.segments, kind: j.kind })) });
+  return jobs;
 }
 
 /** Branches of a multibranch project (each one a pipeline job). */
@@ -118,6 +124,7 @@ export const stopBuild = (segments: string[], n: number) => send("POST", `${jobP
 
 export const buildUrl = (segments: string[], n?: number) => `${useJenkins.getState().url}/${jobPath(segments)}/${n ?? ""}`;
 
-export function openJenkins() {
+export function openJenkins(job?: string) {
+  if (job) useJenkins.setState({ focusJob: job });
   void import("../../stores/tabStore").then(({ useTabs }) => useTabs.getState().open({ type: "jenkins" }));
 }

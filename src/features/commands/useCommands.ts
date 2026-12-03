@@ -1,10 +1,10 @@
 import { openJira } from "../jira/jira";
-import { openJenkins } from "../jenkins/jenkins";
+import { openJenkins, useJenkins } from "../jenkins/jenkins";
 import {
   ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderPlus,
   FolderSearch, Gauge, GitBranch, Maximize2, Keyboard, LayoutDashboard, LayoutGrid, ListTree, MessagesSquare, Mic, Palette, PanelLeft,
   PanelRight, Pencil, Plus, RefreshCw, RotateCw, Rows2, Search, Settings, Sparkles, Square, SquareTerminal, TextQuote,
-  Ticket, Trash2, X, type LucideIcon } from "lucide-react";
+  Rocket, Ticket, Trash2, X, type LucideIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useLayout } from "../../stores/layoutStore";
 import { getActiveTabs, useTabs } from "../../stores/tabStore";
@@ -100,6 +100,7 @@ export function useCommands(): Command[] {
   const snippets = useSnippets((s) => s.snippets);
   const installed = useAvailability((s) => s.paths);
   const paletteOpen = useLayout((s) => s.paletteOpen);
+  const jenkinsJobs = useJenkins((s) => (s.me ? s.jobs : []));
   const wsProjects = useMemo(() => Object.values(projects).filter((p) => p.workspaceId === activeWorkspaceId), [projects, activeWorkspaceId]);
   const chats = useRecentChats(paletteOpen, wsProjects);
 
@@ -113,7 +114,7 @@ export function useCommands(): Command[] {
     // Navigate
     add({ id: "integrations", title: "Integrations (install agents and editors)", group: "Navigate", icon: Blocks, keywords: "install agents editors neovim", run: () => tabs.open({ type: "integrations" }) });
     add({ id: "jira", title: "Jira (inbox, my issues, branches)", group: "Navigate", icon: Ticket, keywords: "issues tickets mentions comments", run: () => openJira() });
-    add({ id: "jenkins", title: "Jenkins (deploy, builds, logs)", group: "Navigate", icon: Ticket, keywords: "deploy build pipeline ci vpn", run: () => openJenkins() });
+    add({ id: "jenkins", title: "Jenkins (deploy, builds, logs)", group: "Navigate", icon: Rocket, keywords: "deploy build pipeline ci vpn", run: () => openJenkins() });
     add({ id: "news", title: "News (agent updates, popular models)", group: "Navigate", icon: Newspaper, keywords: "models trending updates changelog", run: () => tabs.open({ type: "news" }) });
     add({ id: "dashboard", title: "Go to Dashboard", group: "Navigate", icon: LayoutDashboard, keywords: "home inicio", run: () => tabs.open({ type: "home" }) });
     add({ id: "usage", title: "Show usage and plan limits", group: "Navigate", icon: BarChart3, keywords: "cost tokens limits uso", run: () => { tabs.open({ type: "home" }); scrollTo("dashboard-usage"); } });
@@ -162,6 +163,11 @@ export function useCommands(): Command[] {
         add({ id: `start-${a.kind}-${p.id}`, title: `Start ${a.displayName} in ${p.name}`, group: "Agent", icon: Bot, run: () => void startAgent(a.kind, p.id) });
       }
     });
+
+    // Jenkins jobs: type the repo name ("front-tasaciones-mobile") to jump straight to its job.
+    for (const j of jenkinsJobs) {
+      add({ id: `jk-${j.fullName}`, title: `Jenkins: ${j.fullName}`, group: "Jenkins", icon: Rocket, keywords: `deploy build pipeline logs ${j.fullName.replace(/[/_-]/g, " ")}`, run: () => openJenkins(j.fullName) });
+    }
 
     // Conversations
     for (const ch of chats) {
@@ -216,5 +222,5 @@ export function useCommands(): Command[] {
     add({ id: "tour", title: "Welcome tour", group: "Help", icon: Sparkles, run: () => useSettings.getState().set("onboarded", false) });
 
     return c;
-  }, [workspaces, projects, activeWorkspaceId, agents, terminals, snippets, installed, chats]);
+  }, [workspaces, projects, activeWorkspaceId, agents, terminals, snippets, installed, chats, jenkinsJobs]);
 }

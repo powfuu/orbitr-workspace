@@ -151,3 +151,29 @@ export const duration = (ms: number) => {
   const s = Math.round(ms / 1000);
   return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 };
+
+/** Console text → plain text: drops Jenkins' hidden console notes (ESC[8mha:…ESC[0m) and ANSI colours. */
+export const cleanLog = (s: string) => s.replace(/\x1b\[8mha:[^\x1b]*\x1b\[0m/g, "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "");
+
+const ERR = /\b(ERROR|FATAL|FAILURE|FAILED|Exception|exit code [1-9]|npm ERR!|error TS\d+|Error:|BUILD FAILED|Tests? failed|returned status code [1-9])/;
+const NOISE = /^\[Pipeline\]|^Finished: FAILURE$/;
+export const isErrorLine = (l: string) => ERR.test(l) && !NOISE.test(l.trim());
+export const isWarnLine = (l: string) => /\b(WARN(ING)?|deprecated)\b/i.test(l);
+
+/** First real error in the log with a few lines of context before/after (null when none). */
+export function errorExcerpt(log: string, before = 6, after = 12): { line: number; lines: string[] } | null {
+  const lines = log.split("\n");
+  const i = lines.findIndex(isErrorLine);
+  if (i < 0) return null;
+  return { line: i + 1, lines: lines.slice(Math.max(0, i - before), i + after) };
+}
+
+/** After the first failure, stages that never ran (0 s, "failed") are really skipped. */
+export function markSkipped(stages: JenkinsStage[]): (JenkinsStage & { skipped: boolean })[] {
+  let failedSeen = false;
+  return stages.map((s) => {
+    const skipped = failedSeen && s.durationMs < 1000 && (s.state === "failed" || s.state === "none");
+    if (s.state === "failed" && !skipped) failedSeen = true;
+    return { ...s, skipped };
+  });
+}
