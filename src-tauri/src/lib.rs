@@ -51,6 +51,8 @@ pub fn run() {
             commands::bitbucket::bitbucket_disconnect,
             commands::bitbucket::bitbucket_connected,
             commands::bitbucket::bitbucket_send,
+            commands::bitbucket::bitbucket_commit,
+            commands::bitbucket::bitbucket_clone,
             commands::agents::agent_cli_version,
             commands::agents::claude_sessions_since,
             commands::agents::claude_session_with_prompt,

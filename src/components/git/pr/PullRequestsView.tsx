@@ -113,8 +113,8 @@ function List({ repo, filter, setFilter, reload, onOpen, onNew }: { repo: Repo; 
           <h1 className="font-mono text-[20px] font-semibold tracking-tight text-fg">Pull requests</h1>
           <p className="mt-1 text-[12.5px] text-muted">Review, comment and merge without opening Bitbucket.</p>
         </div>
-        <motion.button whileTap={{ scale: 0.97 }} onClick={onNew} className="flex h-10 shrink-0 items-center gap-2 rounded-lg bg-fg px-4 text-[13px] font-medium text-bg hover:bg-fg/85">
-          <Plus size={15} /> New pull request
+        <motion.button whileTap={{ scale: 0.97 }} onClick={onNew} className="flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85">
+          <Plus size={13} /> New pull request
         </motion.button>
       </div>
 

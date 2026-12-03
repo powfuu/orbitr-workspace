@@ -6,7 +6,7 @@ use base64::Engine;
 const SERVICE: &str = "orbitr-bitbucket";
 const API: &str = "https://api.bitbucket.org/2.0";
 
-const SEG: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.{}%".contains(c);
+const SEG: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.{}%!~*'()".contains(c);
 const QUERY: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.%~()+,=&*:\"'".contains(c);
 
 /// Allowed calls, relative to /2.0: who am I, repo info, default reviewers, members, and pull requests
@@ -23,6 +23,16 @@ fn route(method: &str, path: &str) -> bool {
     let num = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit());
     match (method, seg.as_slice()) {
         ("GET", ["user"]) => true,
+        ("GET", ["user", "workspaces"] | ["workspaces"]) => true,
+        ("GET", ["workspaces", _, "projects"]) => true,
+        ("GET", ["repositories", _]) => true,
+        ("GET", ["repositories", _, _, "refs", "branches" | "tags"]) => true,
+        ("POST", ["repositories", _, _, "refs", "branches"]) => q.is_empty(),
+        ("GET", ["repositories", _, _, "commits"] | ["repositories", _, _, "commits", _]) => true,
+        ("GET", ["repositories", _, _, "commit", _] | ["repositories", _, _, "commit", _, "statuses"]) => true,
+        ("GET", ["repositories", _, _, "diff" | "diffstat", _]) => true,
+        // Browse files at a commit/branch: src/<ref>/<any/path…>
+        ("GET", ["repositories", _, _, "src", ..]) => true,
         ("GET", ["workspaces", _, "members"]) => true,
         ("GET", ["repositories", _, _]) => true,
         ("GET", ["repositories", _, _, "effective-default-reviewers"]) => true,
@@ -120,6 +130,89 @@ pub async fn bitbucket_send(email: String, method: String, path: String, body: O
     call(&email, &token, m, &path, body).await
 }
 
+fn form_encode(pairs: &[(String, String)]) -> String {
+    let enc = |s: &str| {
+        s.bytes()
+            .map(|b| match b {
+                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
+                _ => format!("%{b:02X}"),
+            })
+            .collect::<String>()
+    };
+    pairs.iter().map(|(k, v)| format!("{}={}", enc(k), enc(v))).collect::<Vec<_>>().join("&")
+}
+
+/// Commits edited files straight to a branch on Bitbucket (POST /src). `files`: path → new content.
+#[tauri::command]
+pub async fn bitbucket_commit(email: String, workspace: String, repo: String, branch: String, message: String, files: std::collections::HashMap<String, String>) -> Result<(), String> {
+    let token = keychain::get(&email).ok_or("not connected to Bitbucket")?;
+    let ok = |s: &str| !s.is_empty() && s.chars().all(SEG) && !s.contains("..");
+    if !ok(&workspace) || !ok(&repo) || branch.trim().is_empty() || message.trim().is_empty() || files.is_empty() {
+        return Err("missing branch, message or files".into());
+    }
+    if files.keys().any(|p| p.starts_with('/') || p.split('/').any(|s| s == ".." || s.is_empty())) {
+        return Err("bad file path".into());
+    }
+    let mut pairs = vec![("message".to_string(), message), ("branch".to_string(), branch)];
+    pairs.extend(files.into_iter().map(|(p, c)| (format!("/{p}"), c)));
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("{email}:{token}"));
+    let res = reqwest::Client::new()
+        .post(format!("{API}/repositories/{workspace}/{repo}/src"))
+        .header("Authorization", format!("Basic {auth}"))
+        .header("Content-Type", "application/x-www-form-urlencoded")
+        .header("User-Agent", "orbitr-workspace")
+        .body(form_encode(&pairs))
+        .timeout(std::time::Duration::from_secs(60))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    match res.status().as_u16() {
+        200..=299 => Ok(()),
+        401 => Err("Bitbucket refused the token".into()),
+        403 => Err("No permission to push here (needs the write:repository scope, or the branch is protected)".into()),
+        s => Err(format!("Bitbucket answered {s}: {}", res.text().await.unwrap_or_default().chars().take(300).collect::<String>())),
+    }
+}
+
+/// `git clone` of a Bitbucket repo into `parent/<repo>` using the stored token (sent as an HTTP header via
+/// GIT_CONFIG_* env vars: never in argv, never written to the repo's config). Returns the new folder.
+#[tauri::command]
+pub async fn bitbucket_clone(email: String, workspace: String, repo: String, parent: String) -> Result<String, String> {
+    let token = keychain::get(&email).ok_or("not connected to Bitbucket")?;
+    let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !s.starts_with('.');
+    if !ok(&workspace) || !ok(&repo) {
+        return Err("bad repository name".into());
+    }
+    let parent = std::path::Path::new(&parent);
+    if !parent.is_dir() {
+        return Err("choose an existing folder".into());
+    }
+    let dest = parent.join(&repo);
+    if dest.exists() {
+        return Err(format!("{} already exists", dest.display()));
+    }
+    let auth = base64::engine::general_purpose::STANDARD.encode(format!("x-bitbucket-api-token-auth:{token}"));
+    let url = format!("https://bitbucket.org/{workspace}/{repo}.git");
+    let dest_s = dest.to_string_lossy().into_owned();
+    let out = tauri::async_runtime::spawn_blocking(move || {
+        crate::process::command("git")
+            .args(["clone", "--", &url, &dest_s])
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://bitbucket.org/.extraHeader")
+            .env("GIT_CONFIG_VALUE_0", format!("Authorization: Basic {auth}"))
+            .output()
+    })
+    .await
+    .map_err(|e| e.to_string())?
+    .map_err(|e| e.to_string())?;
+    if out.status.success() {
+        Ok(dest.to_string_lossy().into_owned())
+    } else {
+        Err(String::from_utf8_lossy(&out.stderr).trim().chars().take(500).collect())
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::route;
@@ -139,6 +232,10 @@ mod tests {
         assert!(!route("POST", "repositories/acme/web/pullrequests/x/merge"));
         assert!(!route("GET", "repositories/acme/../x/pullrequests"));
         assert!(!route("PUT", "repositories/acme/web/pullrequests/12"));
-        assert!(!route("GET", "repositories/acme/web/src/main/secret"));
+        assert!(route("GET", "repositories/acme/web/src/main/src/app/a%20b.ts"));
+        assert!(route("GET", "repositories/acme?pagelen=100&sort=-updated_on"));
+        assert!(route("POST", "repositories/acme/web/refs/branches"));
+        assert!(!route("DELETE", "repositories/acme/web/refs/branches/x"));
+        assert!(!route("POST", "repositories/acme/web/src"));
     }
 }

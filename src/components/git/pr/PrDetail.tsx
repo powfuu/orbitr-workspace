@@ -173,7 +173,7 @@ export function PrDetail({ repo, id, onChanged, onLoaded }: { repo: Repo; id: nu
 
 function MergeBox({ pr, busy, onCancel, onMerge }: { pr: BbPr; busy: boolean; onCancel: () => void; onMerge: (s: "merge_commit" | "squash" | "fast_forward", close: boolean) => void }) {
   const [strategy, setStrategy] = useState<"merge_commit" | "squash" | "fast_forward">("merge_commit");
-  const [close, setClose] = useState(true);
+  const [close, setClose] = useState(false);
   return (
     <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="mb-5 rounded-xl bg-bg-2 p-4 ring-1 ring-line">
       <div className="mb-3 text-[13px] font-medium text-fg">Merge <span className="font-mono">{pr.source}</span> into <span className="font-mono">{pr.destination}</span></div>

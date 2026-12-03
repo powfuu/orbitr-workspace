@@ -355,8 +355,8 @@ function Deploy({ job }: { job: JobRef }) {
           </div>
         )}
         <div className="flex items-center gap-3">
-          <motion.button whileTap={{ scale: 0.97 }} disabled={!!busy || !detail?.buildable} onClick={() => void deploy()} className="flex h-10 items-center gap-2 rounded-lg bg-fg px-5 text-[13px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
-            {busy ? <Loader2 size={14} className="animate-spin" /> : <Play size={14} />} {busy ? "Starting…" : "Deploy"}
+          <motion.button whileTap={{ scale: 0.97 }} disabled={!!busy || !detail?.buildable} onClick={() => void deploy()} className="flex h-8 items-center gap-1.5 rounded-md bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
+            {busy ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />} {busy ? "Starting…" : "Deploy"}
           </motion.button>
           {busy && <span className="truncate text-[12px] text-muted">{busy}</span>}
           {detail && !detail.buildable && <span className="text-[12px] text-muted">This job is disabled in Jenkins.</span>}

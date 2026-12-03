@@ -25,7 +25,7 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
   const [reviewers, setReviewers] = useState<BbUser[]>([]);
   const [suggested, setSuggested] = useState<BbUser[]>([]);
   const [loadingReviewers, setLoadingReviewers] = useState(true);
-  const [closeSource, setCloseSource] = useState(true);
+  const [closeSource, setCloseSource] = useState(false);
   const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -168,8 +168,8 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
         {error && <div className="rounded-md bg-error/10 px-3 py-2 text-[12px] text-error ring-1 ring-error/25">{error.replace(/^Error:\s*/, "")}</div>}
         <div className="flex items-center gap-2 border-t border-line-soft pt-5">
           <button onClick={onCancel} className={smallButton}>Cancel</button>
-          <motion.button whileTap={{ scale: 0.97 }} disabled={!ready || !!busy} onClick={() => void create()} className="ml-auto flex h-10 items-center gap-2 rounded-lg bg-fg px-5 text-[13px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
-            {busy === "create" ? <Loader2 size={14} className="animate-spin" /> : <GitPullRequest size={14} />} Create pull request
+          <motion.button whileTap={{ scale: 0.97 }} disabled={!ready || !!busy} onClick={() => void create()} className="ml-auto flex h-8 items-center gap-1.5 rounded-md bg-fg px-3 text-[12px] font-medium text-bg hover:bg-fg/85 disabled:bg-surface-2 disabled:text-faint">
+            {busy === "create" ? <Loader2 size={13} className="animate-spin" /> : <GitPullRequest size={13} />} Create pull request
           </motion.button>
         </div>
       </div>
