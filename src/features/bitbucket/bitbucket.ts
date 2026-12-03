@@ -108,3 +108,22 @@ export async function createPr(r: Repo, pr: { title: string; description: string
     }),
   );
 }
+
+const members = new Map<string, Promise<BbUser[]>>();
+/** Everyone in the workspace (up to 1000, cached for the session) — to search reviewers. */
+export function workspaceMembers(workspace: string): Promise<BbUser[]> {
+  if (!members.has(workspace)) {
+    const load = async () => {
+      const out: BbUser[] = [];
+      for (let page = 1; page <= 10; page++) {
+        const r = await json<{ values: { user?: Parameters<typeof parseUser>[0] }[]; next?: string }>("GET", `workspaces/${enc(workspace)}/members?pagelen=100&page=${page}`);
+        out.push(...r.values.map((v) => parseUser(v.user)).filter((u) => u.uuid));
+        if (!r.next) break;
+      }
+      const me = useBitbucket.getState().me?.uuid;
+      return out.filter((u) => u.uuid !== me).sort((a, b) => a.name.localeCompare(b.name));
+    };
+    members.set(workspace, load().catch((e) => (members.delete(workspace), Promise.reject(e))));
+  }
+  return members.get(workspace)!;
+}

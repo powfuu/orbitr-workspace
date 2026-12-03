@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, GitPullRequest, Loader2, Plus, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GitPullRequest, Loader2, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPr, defaultReviewers, mainBranch, recentReviewers, type Repo } from "../../../features/bitbucket/bitbucket";
 import { defaultDestination, titleFromBranch, type BbUser } from "../../../features/bitbucket/bitbucketParse";
@@ -8,6 +8,7 @@ import { cn } from "../../../lib/cn";
 import { smallButton } from "../../jira/JiraBits";
 import { BranchPicker } from "../../jenkins/BranchPicker";
 import { Avatar } from "./PrBits";
+import { ReviewerAdder } from "./ReviewerAdder";
 
 const input = "w-full rounded-md bg-bg px-3 text-[13px] text-fg outline-none ring-1 ring-line placeholder:text-faint focus:ring-fg/40";
 
@@ -28,7 +29,7 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
   const [draft, setDraft] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [adding, setAdding] = useState(false);
+  const [defaults, setDefaults] = useState<BbUser[]>([]);
 
   const loadBranches = () =>
     Promise.all([branchService.list(path), gitMore.remoteBranches(path).catch(() => [])]).then(([bs, rs]) => {
@@ -44,7 +45,7 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
       setSource(cur);
       setDest(defaultDestination(cur, [...bs.map((b) => b.name)], m));
     });
-    defaultReviewers(repo).then((r) => setReviewers(r), () => undefined).finally(() => setLoadingReviewers(false));
+    defaultReviewers(repo).then((r) => (setReviewers(r), setDefaults(r)), () => undefined).finally(() => setLoadingReviewers(false));
     recentReviewers(repo).then(setSuggested, () => undefined);
   }, [path, repo]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -58,7 +59,6 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
   const notPushed = !!source && !onRemote;
   const ahead = src?.ahead ?? 0;
   const ready = !!source && !!dest && source !== dest && title.trim().length > 0 && !notPushed;
-  const extra = suggested.filter((u) => !reviewers.some((r) => r.uuid === u.uuid));
 
   const push = async () => {
     setBusy("push");
@@ -143,7 +143,7 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
 
         <div>
           <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-muted">
-            reviewers {loadingReviewers && <Loader2 size={11} className="animate-spin" />}
+            reviewers{reviewers.length ? ` ${reviewers.length}` : ""} {loadingReviewers && <Loader2 size={11} className="animate-spin" />}
             <span className="text-faint">· default reviewers are added for you</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -153,20 +153,10 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
                 <button onClick={() => setReviewers(reviewers.filter((x) => x.uuid !== r.uuid))} className="text-faint hover:text-error"><X size={12} /></button>
               </motion.span>
             ))}
-            <div className="relative">
-              <button onClick={() => setAdding(!adding)} disabled={!extra.length} className="flex h-8 items-center gap-1.5 rounded-full px-3 text-[12px] text-muted ring-1 ring-dashed ring-line hover:text-fg disabled:opacity-50">
-                <Plus size={12} /> Add reviewer
-              </button>
-              {adding && (
-                <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="absolute left-0 top-[calc(100%+6px)] z-30 max-h-64 w-64 overflow-y-auto rounded-lg bg-bg-2 py-1 shadow-[0_16px_48px_-12px_rgba(0,0,0,0.6)] ring-1 ring-line">
-                  {extra.map((u) => (
-                    <button key={u.uuid} onClick={() => (setReviewers([...reviewers, u]), setAdding(false))} className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[12px] text-fg-2 hover:bg-fg hover:text-bg">
-                      <Avatar user={u} size={20} /> {u.name}
-                    </button>
-                  ))}
-                </motion.div>
-              )}
-            </div>
+            <ReviewerAdder workspace={repo.workspace} selected={reviewers} suggested={[...defaults, ...suggested]} onAdd={(u) => setReviewers([...reviewers, u])} />
+            {reviewers.length > 1 && (
+              <button onClick={() => setReviewers([])} className="h-8 px-2 text-[12px] text-error hover:underline">Remove all</button>
+            )}
           </div>
         </div>
 
