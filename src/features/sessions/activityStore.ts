@@ -12,6 +12,8 @@ import type { DetectedPrompt } from "../approvals/detectPrompt";
 export interface Activity {
   phase: "working" | "idle";
   draft: number;
+  /** Last keystroke (drives the "typing" animation). */
+  typedAt?: number;
   title?: string;
   attention: boolean;
   unread: boolean;

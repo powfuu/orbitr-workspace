@@ -15,6 +15,7 @@ import type { ID } from "../../types";
 const IDLE_AFTER_MS = 1500;
 /** Output this soon after a keystroke is treated as echo, not work. */
 const ECHO_WINDOW_MS = 250;
+const TYPING_MS = 1500;
 
 /**
  * Watches one session's PTY traffic and keeps its activity record current.
@@ -85,6 +86,8 @@ export function trackActivity(id: ID, term: Terminal, isFocused: () => boolean, 
       window.clearTimeout(idleTimer);
       idleTimer = window.setTimeout(goIdle, IDLE_AFTER_MS);
       if (now - lastInput < ECHO_WINDOW_MS) return;
+      // While you're typing a prompt the agent redraws its input box: that isn't work.
+      if (draft > 0 && now - lastInput < TYPING_MS) return;
       if (!workingSince) {
         workingSince = now;
         patch(id, { phase: "working", since: now });
@@ -106,7 +109,7 @@ export function trackActivity(id: ID, term: Terminal, isFocused: () => boolean, 
         else if (ch === "\x7f" || ch === "\b") (line = line.slice(0, -1)), (draft = Math.max(0, draft - 1));
         else if (ch >= " ") (line += ch), draft++;
       }
-      patch(id, { draft, attention: false });
+      patch(id, { draft, typedAt: Date.now(), attention: false });
     },
     dispose() {
       window.clearTimeout(idleTimer);

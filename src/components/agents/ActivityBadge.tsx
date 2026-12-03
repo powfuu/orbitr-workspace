@@ -1,5 +1,6 @@
 import { BellRing, CircleCheck, MessageCircleQuestion, PencilLine, Power, ShieldQuestion, TriangleAlert, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
+import { useEffect, useState } from "react";
 
 import { useActivity } from "../../features/sessions/activityStore";
 import { PROMPT_LABEL } from "../approvals/PromptChip";
@@ -28,7 +29,7 @@ export function useDescribedActivity(id: ID, status: ProcessStatus): Described {
   }
   if (a?.attention) return { key: "attention", label: "Needs you", icon: BellRing, tone: "text-warning", pulse: true };
   if (a?.phase === "working") return { key: "working", label: "Working", icon: null, dot: "pulse", tone: "text-fg" };
-  if (a?.draft) return { key: "draft", label: `Draft · ${a.draft}`, icon: PencilLine, tone: "text-fg-2" };
+  if (a?.draft) return { key: "draft", label: `Draft · ${a.draft} chars`, icon: PencilLine, tone: "text-fg-2" };
   if (a?.unread) return { key: "done", label: "Done · unread", icon: CircleCheck, tone: "text-success", pulse: true };
   // Idle is the normal resting state: no icon in rows and tabs, a quiet "Ready" in the header.
   return { key: "idle", label: "Ready", icon: null, tone: "text-muted" };
@@ -41,9 +42,15 @@ export function ActivityBadge({ id, status }: { id: ID; status: ProcessStatus })
     <span className={cn("inline-flex h-6 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-line px-2 font-mono text-[10.5px] uppercase tracking-[0.08em] @xl:px-2.5", d.tone)}>
       <ActivityIcon d={d} size={11} quietIdle={false} />
       <AnimatePresence mode="wait" initial={false}>
+        {d.key === "draft" ? (
+          <motion.span className="hidden @xl:inline" key="draft" initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.12 }}>
+            <DraftLabel id={id} />
+          </motion.span>
+        ) : (
         <motion.span className="hidden @xl:inline" key={d.label} initial={{ opacity: 0, y: 3 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -3 }} transition={{ duration: 0.12 }}>
           {d.label}
         </motion.span>
+        )}
       </AnimatePresence>
     </span>
   );
@@ -89,4 +96,40 @@ export function ActivityIconFor({ id, status, size }: { id: ID; status: ProcessS
 /** Short secondary line: task title the agent set, else the activity label. */
 export function useActivitySubtitle(id: ID): string | undefined {
   return useActivity((s) => s.byId[id]?.title);
+}
+
+const TYPING_MS = 1000;
+
+/** "Typing ··· 42" while keys are coming in, then a calm "Draft · 42 chars". The count never remounts. */
+function DraftLabel({ id }: { id: ID }) {
+  const draft = useActivity((s) => s.byId[id]?.draft ?? 0);
+  const typedAt = useActivity((s) => s.byId[id]?.typedAt ?? 0);
+  const [now, setNow] = useState(Date.now());
+  const typing = now - typedAt < TYPING_MS;
+  useEffect(() => {
+    setNow(Date.now());
+    const t = window.setTimeout(() => setNow(Date.now()), TYPING_MS + 20);
+    return () => clearTimeout(t);
+  }, [typedAt]);
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span key={typing ? "t" : "d"} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} className="inline-flex items-center gap-1">
+          {typing ? (
+            <>
+              Typing
+              <span className="inline-flex gap-[2px]">
+                {[0, 1, 2].map((i) => (
+                  <motion.span key={i} className="size-[3px] rounded-full bg-current" animate={{ opacity: [0.25, 1, 0.25], y: [0, -1.5, 0] }} transition={{ duration: 0.9, repeat: Infinity, delay: i * 0.15 }} />
+                ))}
+              </span>
+            </>
+          ) : (
+            "Draft ·"
+          )}
+        </motion.span>
+      </AnimatePresence>
+      <span className="tabular-nums">{draft}{typing ? "" : " chars"}</span>
+    </span>
+  );
 }
