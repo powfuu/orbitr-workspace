@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ChevronRight } from "lucide-react";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { cn } from "../../lib/cn";
 
 export interface Crumb {
@@ -41,7 +41,7 @@ export function Breadcrumb({ items }: { items: Crumb[] }) {
 }
 
 /** Pulsing placeholder block. */
-export const Skeleton = ({ className }: { className?: string }) => <div className={cn("animate-pulse rounded-md bg-surface-2/70", className)} />;
+export const Skeleton = ({ className, style }: { className?: string; style?: CSSProperties }) => <div className={cn("animate-pulse rounded-md bg-surface-2/70", className)} style={style} />;
 
 /** Screen transition used by multi-screen tabs (Jenkins, Pull requests). */
 export const screenMotion = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.22, ease: EASE } };

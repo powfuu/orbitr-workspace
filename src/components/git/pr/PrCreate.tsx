@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { ArrowDown, ArrowUp, GitPullRequest, Loader2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, GitPullRequest, Loader2, Users, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { createPr, defaultReviewers, mainBranch, recentReviewers, type Repo } from "../../../features/bitbucket/bitbucket";
 import { defaultDestination, titleFromBranch, type BbUser } from "../../../features/bitbucket/bitbucketParse";
@@ -9,6 +9,7 @@ import { smallButton } from "../../jira/JiraBits";
 import { BranchPicker } from "../../jenkins/BranchPicker";
 import { Avatar } from "./PrBits";
 import { ReviewerAdder } from "./ReviewerAdder";
+import { Skeleton } from "../../ui/Breadcrumb";
 
 const input = "w-full rounded-md bg-bg px-3 text-[13px] text-fg outline-none ring-1 ring-line placeholder:text-faint focus:ring-fg/40";
 
@@ -141,23 +142,43 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
           <textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={6} className={cn(input, "resize-y py-2.5 leading-relaxed")} placeholder="Context, how to test, screenshots… (Markdown)" />
         </div>
 
-        <div>
-          <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-muted">
-            reviewers{reviewers.length ? ` ${reviewers.length}` : ""} {loadingReviewers && <Loader2 size={11} className="animate-spin" />}
+        <div className="rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
+          <div className="mb-4 flex items-center gap-2 font-mono text-[11px] text-muted">
+            reviewers{reviewers.length ? ` ${reviewers.length}` : ""}
             <span className="text-faint">· default reviewers are added for you</span>
             {reviewers.length > 1 && (
               <button onClick={() => setReviewers([])} className="ml-auto font-sans text-[12px] text-error hover:underline">Remove all</button>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {reviewers.map((r) => (
-              <motion.span layout key={r.uuid} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="flex h-8 items-center gap-2 rounded-full bg-bg-2 pl-1 pr-2 text-[12px] text-fg-2 ring-1 ring-line-soft">
-                <Avatar user={r} size={24} /> {r.name}
-                <button onClick={() => setReviewers(reviewers.filter((x) => x.uuid !== r.uuid))} className="text-faint hover:text-error"><X size={12} /></button>
-              </motion.span>
-            ))}
-            <ReviewerAdder workspace={repo.workspace} selected={reviewers} suggested={[...defaults, ...suggested]} onAdd={(u) => setReviewers([...reviewers, u])} />
-          </div>
+          {loadingReviewers ? (
+            <div className="flex flex-wrap gap-2.5">
+              {[150, 190, 130, 170, 160].map((w, i) => (
+                <div key={i} className="flex h-8 items-center gap-2 rounded-full bg-bg pl-1 pr-3 ring-1 ring-line-soft">
+                  <Skeleton className="size-6 rounded-full" />
+                  <Skeleton className="h-3" style={{ width: w - 50 }} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {!reviewers.length && (
+                <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex w-full items-center gap-3 rounded-lg border border-dashed border-line px-4 py-3.5 text-[12.5px] text-muted">
+                  <span className="grid size-8 shrink-0 place-items-center rounded-full bg-surface text-faint"><Users size={15} /></span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-fg-2">No reviewers yet</span>
+                    <span className="block text-[11.5px] text-faint">This repo has no default reviewers. Add who should review it.</span>
+                  </span>
+                </motion.div>
+              )}
+              {reviewers.map((r) => (
+                <motion.span layout key={r.uuid} initial={{ opacity: 0, scale: 0.9 }} animate={{ opacity: 1, scale: 1 }} className="flex h-8 max-w-full items-center gap-2 rounded-full bg-bg pl-1 pr-2.5 text-[12px] text-fg-2 ring-1 ring-line-soft">
+                  <Avatar user={r} size={24} /> <span className="truncate">{r.name}</span>
+                  <button onClick={() => setReviewers(reviewers.filter((x) => x.uuid !== r.uuid))} className="shrink-0 text-faint hover:text-error"><X size={12} /></button>
+                </motion.span>
+              ))}
+              <ReviewerAdder workspace={repo.workspace} selected={reviewers} suggested={[...defaults, ...suggested]} onAdd={(u) => setReviewers([...reviewers, u])} />
+            </div>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-4 text-[12px] text-fg-2">
