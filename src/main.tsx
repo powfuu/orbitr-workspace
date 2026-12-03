@@ -27,6 +27,22 @@ initTheme();
 const TAB_TYPES = new Set(["home", "workspace", "project", "agent", "settings", "integrations", "news", "git", "jira", "jenkins"]);
 useTabs.getState().closeWhere((t) => !TAB_TYPES.has(t.type));
 window.addEventListener("beforeunload", () => void flushPendingWrites());
+// macOS WebKit adds its own autocorrect / inline-prediction bubbles ("Jorge ×") to text fields.
+// They don't belong in a dev tool: switch them off on every input and textarea as it gets focus.
+document.addEventListener(
+  "focusin",
+  (e) => {
+    const el = e.target;
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) || el.dataset.noSuggest) return;
+    el.dataset.noSuggest = "1";
+    el.setAttribute("autocorrect", "off");
+    el.setAttribute("autocapitalize", "off");
+    el.setAttribute("writingsuggestions", "false");
+    el.spellcheck = false;
+    if (!el.getAttribute("autocomplete")) el.setAttribute("autocomplete", "off");
+  },
+  true,
+);
 void initFonts(useSettings.getState().terminalFont);
 void restoreSessions();
 startJiraPolling();
