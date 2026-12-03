@@ -13,6 +13,7 @@ import { Select } from "../ui/Select";
 import { SnippetsSection } from "./SnippetsSection";
 import { JiraAccountRow } from "../jira/JiraAccountRow";
 import { JenkinsAccountRow } from "../jenkins/JenkinsAccountRow";
+import { BitbucketAccountRow } from "../git/pr/BitbucketAccountRow";
 import { NVIM_CONFIGS } from "../../features/editors/nvimConfigs";
 
 function Row({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
@@ -177,6 +178,10 @@ export function SettingsView() {
 
       <Section title="Jenkins">
         <JenkinsAccountRow />
+      </Section>
+
+      <Section title="Bitbucket">
+        <BitbucketAccountRow />
       </Section>
 
       <Section title="Voice">

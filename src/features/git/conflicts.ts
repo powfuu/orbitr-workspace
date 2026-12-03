@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { confirmDialog } from "../../components/ui/ConfirmDialog";
 
-export type GitTab = "changes" | "history" | "branches" | "stash";
+export type GitTab = "changes" | "history" | "branches" | "stash" | "pull requests";
 
 /** Which tab each repo's Git view shows, so alerts can send you to the right place. */
 export const useGitTabs = create<{ byPath: Record<string, GitTab>; set: (path: string, tab: GitTab) => void }>()((set) => ({

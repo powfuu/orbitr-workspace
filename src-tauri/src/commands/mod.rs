@@ -7,3 +7,4 @@ pub mod git;
 pub mod fonts;
 pub mod jira;
 pub mod jenkins;
+pub mod bitbucket;

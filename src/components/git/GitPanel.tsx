@@ -20,12 +20,13 @@ import { EmptyLine } from "../workspace/primitives";
 import { HistoryView } from "./HistoryView";
 import { BranchesView } from "./BranchesView";
 import { StashView } from "./StashView";
+import { PullRequestsView } from "./pr/PullRequestsView";
 import { RefChips } from "./ui";
 import { SilentError, withAuth } from "../../features/git/withAuth";
 import { conflictAlert, isConflictError, useGitTabs, type GitTab } from "../../features/git/conflicts";
 import { MergeBanner } from "./MergeBanner";
 
-const TABS = ["changes", "history", "branches", "stash"] as const;
+const TABS = ["changes", "history", "branches", "stash", "pull requests"] as const;
 
 type Selected = { path: string; staged: boolean; untracked: boolean };
 
@@ -312,6 +313,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
       {full && tab === "history" && <div className="min-h-0 flex-1"><HistoryView key={openCommit ?? "none"} repo={path} initial={openCommit} /></div>}
       {full && tab === "branches" && <div className="min-h-0 flex-1"><BranchesView repo={path} /></div>}
       {full && tab === "stash" && <div className="min-h-0 flex-1"><StashView repo={path} /></div>}
+      {full && tab === "pull requests" && <div className="@container min-h-0 flex-1"><PullRequestsView repo={path} /></div>}
       {(!full || tab === "changes") && (<>
       <div className={cn("grid grid-cols-[minmax(min(260px,100%),1fr)_2fr] @max-2xl:grid-cols-1", full ? "min-h-0 flex-1 grid-rows-[minmax(0,1fr)] @max-2xl:grid-rows-[minmax(0,1fr)_minmax(0,1fr)]" : "min-h-[280px]")}>
         {/* Changes + commit */}
