@@ -1,10 +1,10 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowUpRight, Download, FileText, Folder, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lock, RefreshCw, Search, X } from "lucide-react";
+import { ArrowUpRight, ChevronRight, Download, FileText, Folder, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lock, RefreshCw, Search, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { repoOf, useBitbucket } from "../../features/bitbucket/bitbucket";
-import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, openBbRepo, repos as loadRepos, useBbBrowse, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
-import { groupByProject, pathCrumbs, type BbBranch, type BbRepo } from "../../features/bitbucket/bitbucketParse";
+import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, openBbRepo, projectRepos, projects as loadProjects, searchRepos, useBbBrowse, type BbProject, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
+import { pathCrumbs, type BbBranch, type BbRepo } from "../../features/bitbucket/bitbucketParse";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { useTabs } from "../../stores/tabStore";
 import { isTauri } from "../../lib/platform";
@@ -64,58 +64,124 @@ function Connected() {
 
 // ---------------------------------------------------------------- Dashboard
 
+function RepoCard({ r, i }: { r: BbRepo; i: number }) {
+  return (
+    <motion.button
+      initial={{ opacity: 0, y: 8 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.25, delay: Math.min(i, 20) * 0.015, ease: EASE }}
+      whileHover={{ y: -2 }}
+      onClick={() => openBbRepo(r)}
+      className="group flex min-w-0 flex-col rounded-xl bg-bg-2 p-4 text-left ring-1 ring-line-soft transition-shadow hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.6)] hover:ring-line"
+    >
+      <span className="flex items-start gap-2">
+        <span className="line-clamp-2 flex-1 font-mono text-[12.5px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{r.name}</span>
+        {r.private && <Lock size={11} className="mt-0.5 shrink-0 text-faint" />}
+      </span>
+      {r.description && <span className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{r.description}</span>}
+      <span className="mt-auto flex items-center gap-2 pt-2.5 font-mono text-[10.5px] text-faint">
+        {r.project && <span className="truncate">{r.project}</span>}
+        {r.language && <span>{r.language}</span>}
+        <span className="ml-auto shrink-0">{timeAgo(r.updated)}</span>
+      </span>
+    </motion.button>
+  );
+}
+
+const cardSkeletons = (n: number) => <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: n }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>;
+
+/** One project as an accordion: its repos load the first time you open it. */
+function ProjectRow({ ws, p, open, onToggle }: { ws: string; p: BbProject; open: boolean; onToggle: () => void }) {
+  const [repos, setRepos] = useState<BbRepo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (open && !repos) projectRepos(ws, p.key).then(setRepos, (e) => (setError(String(e)), setRepos([])));
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div className={cn("rounded-xl ring-1 transition-colors", open ? "bg-bg-2/60 ring-line" : "ring-line-soft hover:ring-line")}>
+      <button onClick={onToggle} className="flex w-full items-center gap-3 px-5 py-3.5 text-left">
+        <motion.span animate={{ rotate: open ? 90 : 0 }} transition={{ duration: 0.15 }}><ChevronRight size={14} className="text-faint" /></motion.span>
+        <Folder size={15} className={open ? "text-fg" : "text-muted"} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-mono text-[13px] font-medium text-fg">{p.name}</span>
+          {p.description && <span className="block truncate text-[11.5px] text-muted">{p.description}</span>}
+        </span>
+        <span className="shrink-0 font-mono text-[11px] text-faint">{repos ? `${repos.length} repos` : p.key}</span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.22, ease: EASE }} className="overflow-hidden">
+            <div className="px-5 pb-5">
+              {error && <div className="mb-3 rounded-md bg-error/10 px-3 py-2 text-[12px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
+              {!repos ? cardSkeletons(3) : repos.length ? (
+                <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{repos.map((r, i) => <RepoCard key={r.slug} r={r} i={i} />)}</div>
+              ) : (
+                !error && <div className="py-3 text-center text-[12px] text-muted">No repositories in this project.</div>
+              )}
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
 function Dashboard() {
   const ws = useBbBrowse((s) => s.workspace);
   const openRepos = useBbBrowse((s) => s.openRepos);
   const [list, setList] = useState<{ slug: string; name: string }[] | null>(null);
-  const [repos, setRepos] = useState<BbRepo[] | null>(null);
+  const [projs, setProjs] = useState<BbProject[] | null>(null);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [found, setFound] = useState<BbRepo[] | null>(null);
   const [tick, setTick] = useState(0);
 
-  const [step, setStep] = useState("");
-  // One flow that always ends in repos, an error or an empty state: workspaces → chosen one → its repos.
-  // Every step has a time limit and is shown, so it can never spin silently.
+  // Workspaces → chosen one → its projects (a single quick call). Repos load per project.
   useEffect(() => {
     let alive = true;
-    const limit = <T,>(p: Promise<T>, what: string, ms = 30_000) =>
-      Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what} took too long (no answer from Bitbucket in ${ms / 1000}s)`)), ms))]);
     void (async () => {
       setError(null);
-      setRepos(null);
+      setProjs(null);
       try {
         let w = list;
         if (!w) {
-          setStep("Finding your workspaces…");
-          w = await limit(loadWorkspaces(), "Listing workspaces").catch(() => [] as { slug: string; name: string }[]);
+          w = await loadWorkspaces().catch(() => [] as { slug: string; name: string }[]);
           if (!w.length) {
-            setStep("Looking at your local projects' remotes…");
-            const fromRemotes = await limit(Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null))), "Reading local remotes", 15_000).catch(() => []);
+            const fromRemotes = await Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null)));
             w = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])].map((slug) => ({ slug, name: slug }));
           }
           if (!alive) return;
           setList(w);
         }
         const pick = w.some((x) => x.slug === ws) ? ws : w[0]?.slug;
-        if (!pick) return alive && setRepos([]);
-        if (pick !== ws) {
-          useBbBrowse.setState({ workspace: pick });
-          return;
-        }
-        setStep(`Loading repositories of ${pick}…`);
-        const rs = await limit(loadRepos(pick), `Loading repositories of ${pick}`, 60_000);
-        if (alive) setRepos(rs);
+        if (!pick) return alive && setProjs([]);
+        if (pick !== ws) return void useBbBrowse.setState({ workspace: pick });
+        const ps = await loadProjects(pick);
+        if (alive) setProjs(ps);
       } catch (e) {
-        if (alive) (setError(String(e)), setRepos([]));
+        if (alive) (setError(String(e)), setProjs([]));
       }
     })();
     return () => void (alive = false);
   }, [ws, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const groups = useMemo(() => {
-    const f = q.toLowerCase().replace(/[^a-z0-9]/g, "");
-    return groupByProject((repos ?? []).filter((r) => !f || `${r.name}${r.slug}${r.project}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(f)));
-  }, [repos, q]);
+  // Search asks Bitbucket directly (debounced) instead of loading every repo.
+  useEffect(() => {
+    const text = q.trim();
+    if (!text || !ws) return setFound(null);
+    setFound(null);
+    let alive = true;
+    const t = setTimeout(() => void searchRepos(ws, text).then((r) => alive && setFound(r), (e) => alive && (setError(String(e)), setFound([]))), 300);
+    return () => (clearTimeout(t), void (alive = false));
+  }, [q, ws]);
+
+  const toggle = (key: string) => setExpanded((s) => {
+    const n = new Set(s);
+    if (n.has(key)) n.delete(key);
+    else n.add(key);
+    return n;
+  });
 
   return (
     <div className="mx-auto w-full max-w-5xl px-8 py-12">
@@ -130,7 +196,7 @@ function Dashboard() {
       {list && list.length > 1 && (
         <div className="mb-5 flex flex-wrap justify-center gap-2">
           {list.map((w) => (
-            <button key={w.slug} onClick={() => useBbBrowse.setState({ workspace: w.slug })} className={cn("h-8 rounded-full px-3.5 font-mono text-[11.5px] ring-1 transition", ws === w.slug ? "bg-fg text-bg ring-fg" : "text-fg-2 ring-line hover:bg-surface")}>
+            <button key={w.slug} onClick={() => (useBbBrowse.setState({ workspace: w.slug }), setExpanded(new Set()))} className={cn("h-8 rounded-full px-3.5 font-mono text-[11.5px] ring-1 transition", ws === w.slug ? "bg-fg text-bg ring-fg" : "text-fg-2 ring-line hover:bg-surface")}>
               {w.name}
             </button>
           ))}
@@ -139,7 +205,7 @@ function Dashboard() {
       <div className="mx-auto mb-10 flex max-w-2xl items-center gap-2">
         <div className="flex h-11 flex-1 items-center gap-2.5 rounded-xl bg-bg-2 px-4 ring-1 ring-line focus-within:ring-fg/40">
           <Search size={15} className="text-faint" />
-          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={repos ? `Search ${repos.length} repositories…` : "Search repositories…"} className="w-full bg-transparent font-mono text-[13px] text-fg outline-none placeholder:text-faint" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={`Search repositories in ${ws || "Bitbucket"}…`} className="w-full bg-transparent font-mono text-[13px] text-fg outline-none placeholder:text-faint" />
           {q && <button onClick={() => setQ("")} className="text-faint hover:text-fg"><X size={14} /></button>}
         </div>
         <button className={cn(smallButton, "h-11 px-3.5")} onClick={() => setTick((t) => t + 1)} title="Reload"><RefreshCw size={14} /></button>
@@ -159,49 +225,30 @@ function Dashboard() {
       )}
 
       {error && <div className="mb-6 rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
-      {!repos ? (
-        <div>
-          <div className="mb-4 flex items-center justify-center gap-2 font-mono text-[11.5px] text-muted"><RefreshCw size={12} className="animate-spin" /> {step || "Loading…"}</div>
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>
+
+      {q.trim() ? (
+        !found ? cardSkeletons(6) : found.length ? (
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{found.map((r, i) => <RepoCard key={r.slug} r={r} i={i} />)}</div>
+        ) : (
+          <EmptyState icon={Search} title="No repositories">Nothing in {ws} matches “{q.trim()}”.</EmptyState>
+        )
+      ) : !projs ? (
+        <div className="space-y-2.5">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-[60px] rounded-xl" style={{ opacity: 1 - i * 0.1 }} />)}</div>
+      ) : projs.length ? (
+        <div className="space-y-2.5">
+          <div className="mb-1 font-mono text-[11px] lowercase text-faint">{projs.length} projects</div>
+          {projs.map((p, i) => (
+            <motion.div key={p.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 20) * 0.015 }}>
+              <ProjectRow ws={ws} p={p} open={expanded.has(p.key)} onToggle={() => toggle(p.key)} />
+            </motion.div>
+          ))}
         </div>
       ) : (
-        <div className="space-y-10">
-          {groups.map((g) => (
-            <section key={g.project}>
-              <div className="mb-3 flex items-center gap-2 font-mono text-[11px] lowercase text-faint">
-                <Folder size={11} /> {g.project || "no project"} <span className="opacity-60">{g.repos.length}</span>
-              </div>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {g.repos.map((r, i) => (
-                  <motion.button
-                    key={r.slug}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.25, delay: Math.min(i, 20) * 0.015, ease: EASE }}
-                    whileHover={{ y: -2 }}
-                    onClick={() => openBbRepo(r)}
-                    className="group flex min-w-0 flex-col rounded-xl bg-bg-2 p-4 text-left ring-1 ring-line-soft transition-shadow hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.6)] hover:ring-line"
-                  >
-                    <span className="flex items-start gap-2">
-                      <span className="line-clamp-2 flex-1 font-mono text-[12.5px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{r.name}</span>
-                      {r.private && <Lock size={11} className="mt-0.5 shrink-0 text-faint" />}
-                    </span>
-                    {r.description && <span className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{r.description}</span>}
-                    <span className="mt-auto flex items-center gap-2 pt-2.5 font-mono text-[10.5px] text-faint">
-                      {r.language && <span>{r.language}</span>}
-                      <span className="ml-auto">{timeAgo(r.updated)}</span>
-                    </span>
-                  </motion.button>
-                ))}
-              </div>
-            </section>
-          ))}
-          {!groups.length && !error && (
-            <EmptyState icon={list && !list.length ? FolderGit2 : Search} title={list && !list.length ? "No workspaces found" : "No repositories"}>
-              {list && !list.length ? "Your token can't list workspaces (add the read:workspace scope) and no local project points to Bitbucket yet." : "Nothing matches your search."}
-            </EmptyState>
-          )}
-        </div>
+        !error && (
+          <EmptyState icon={FolderGit2} title={list && !list.length ? "No workspaces found" : "No projects"}>
+            {list && !list.length ? "Your token can't list workspaces (add the read:workspace scope) and no local project points to Bitbucket yet." : "Search above to find a repository."}
+          </EmptyState>
+        )
       )}
     </div>
   );

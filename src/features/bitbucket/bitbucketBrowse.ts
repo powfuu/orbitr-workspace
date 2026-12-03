@@ -120,3 +120,24 @@ export const commitFiles = (r: RepoRef, branch: string, message: string, files: 
 /** Clones into `parent/<slug>`; returns the folder. */
 export const cloneRepo = (r: RepoRef, parent: string, name?: string, branch?: string) =>
   invoke<string>("bitbucket_clone", { email: useBitbucket.getState().email, workspace: r.workspace, repo: r.slug, parent, name: name || null, branch: branch || null });
+
+export interface BbProject {
+  key: string;
+  name: string;
+  description: string;
+}
+/** Projects of a workspace (one quick call; their repos load when you open one). */
+export async function projects(workspace: string): Promise<BbProject[]> {
+  const raw = await all<{ key?: string; name?: string; description?: string }>(`workspaces/${enc(workspace)}/projects?pagelen=100`, 5);
+  return raw.map((p) => ({ key: p.key ?? "", name: p.name ?? p.key ?? "", description: p.description ?? "" })).filter((p) => p.key).sort((a, b) => a.name.localeCompare(b.name));
+}
+/** Repos of one project, most recently updated first. */
+export async function projectRepos(workspace: string, key: string): Promise<BbRepo[]> {
+  const q = enc(`project.key="${key.replace(/"/g, "")}"`);
+  return (await all<Parameters<typeof parseRepo>[0]>(`repositories/${enc(workspace)}?q=${q}&pagelen=100&sort=-updated_on`, 5)).map(parseRepo);
+}
+/** Server-side search by name across the workspace (first 50). */
+export async function searchRepos(workspace: string, text: string): Promise<BbRepo[]> {
+  const q = enc(`name~"${text.replace(/"/g, "")}"`);
+  return (await json<{ values: Parameters<typeof parseRepo>[0][] }>(`repositories/${enc(workspace)}?q=${q}&pagelen=50&sort=-updated_on`)).values.map(parseRepo);
+}
