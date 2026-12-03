@@ -109,7 +109,7 @@ export function Sidebar() {
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Escape" && setQuery("")}
             data-session-search
-            placeholder="filter everything…"
+            placeholder="filter"
             className="min-w-0 flex-1 bg-transparent font-mono text-[12px] text-fg outline-none placeholder:text-faint"
           />
         </label>
@@ -118,7 +118,7 @@ export function Sidebar() {
       <div className="-mx-0 [&>section]:pt-1">
           <SidebarSection id="git" icon={GitBranch} title="Git" count={gitProjects.length}>
           {gitProjects.length === 0 ? (
-            <SidebarHint>{q ? "No matching projects." : "Git status of each project appears here."}</SidebarHint>
+            <SidebarHint>{q ? `No results for "${query.trim()}"` : "Git status of each project appears here."}</SidebarHint>
           ) : (
             <GitOverview projects={gitProjects} activeId={activeTarget?.type === "git" ? activeTarget.id : undefined} />
           )}
@@ -137,7 +137,7 @@ export function Sidebar() {
                 )
               }
             >
-              {q ? "No matching projects." : "Projects anchor agents and terminals to a folder."}
+              {q ? `No results for "${query.trim()}"` : "Projects anchor agents and terminals to a folder."}
             </SidebarHint>
           ) : (
             <Reorder.Group as="div" axis="y" values={workspace.projectIds} onReorder={(ids) => !q && reorderProjects(workspace.id, ids)}>
@@ -190,7 +190,7 @@ export function Sidebar() {
               <div className="mb-1.5 flex gap-1.5">
                 {agentList.slice(0, 5).map((a) => <AgentGlyph key={a.kind} agent={a} size={16} />)}
               </div>
-              {q ? "No matching sessions." : "Your coding agents run here as real terminal processes."}
+              {q ? `No results for "${query.trim()}"` : "Your coding agents run here as real terminal processes."}
             </SidebarHint>
           ) : (
             <FolderedList
@@ -241,7 +241,7 @@ export function Sidebar() {
                 )
               }
             >
-              {q ? "No matching editors." : `Vim / Neovim in a center tab, in your project. ${modKey}E to open, ${modKey}P to find a file.`}
+              {q ? `No results for "${query.trim()}"` : `Vim / Neovim in a center tab, in your project. ${modKey}E to open, ${modKey}P to find a file.`}
             </SidebarHint>
           ) : (
             editors.map((a) => (
@@ -263,8 +263,8 @@ export function Sidebar() {
         </SidebarSection>
 
         <SidebarSection id="terminals" icon={SquareTerminal} title="Terminals" count={terminals.length} onAdd={() => void newDefaultTerminal()} addLabel="New terminal" actions={<IconButton icon={FolderPlus} label="New folder" size="sm" side="right" onClick={() => useRenaming.getState().set(useFolders.getState().add("terminals"))} />}>
-          {terminals.length === 0 ? (
-            <SidebarHint>Shell sessions from the right panel are listed here.</SidebarHint>
+          {terminals.length === 0 || (q && !terminals.some((t) => t.name.toLowerCase().includes(q))) ? (
+            <SidebarHint>{q ? `No results for "${query.trim()}"` : "Shell sessions from the right panel are listed here."}</SidebarHint>
           ) : (
             <FolderedList
               section="terminals"

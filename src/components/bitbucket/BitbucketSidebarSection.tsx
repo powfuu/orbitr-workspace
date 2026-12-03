@@ -2,7 +2,7 @@ import { FolderGit2, LayoutDashboard } from "lucide-react";
 import { useBitbucket } from "../../features/bitbucket/bitbucket";
 import { bbHome, closeBbRepo, openBbRepo, openBitbucket, useBbBrowse } from "../../features/bitbucket/bitbucketBrowse";
 import { useActiveTabs } from "../../stores/tabStore";
-import { SidebarSection } from "../sidebar/SidebarSection";
+import { SidebarHint, SidebarSection } from "../sidebar/SidebarSection";
 import { SidebarItem } from "../sidebar/SidebarItem";
 import { BitbucketLogo } from "../git/pr/PrBits";
 import type { LucideIcon } from "lucide-react";
@@ -20,6 +20,7 @@ export function BitbucketSidebarSection({ filter = "" }: { filter?: string }) {
   return (
     <SidebarSection id="bitbucket" icon={BitbucketIcon} title="Bitbucket" count={openRepos.length} defaultCollapsed>
       <SidebarItem icon={<LayoutDashboard size={14} className="text-muted" />} label={me ? "Dashboard" : "Connect Bitbucket"} active={on && !nav.repo} onClick={() => (bbHome(), openBitbucket())} />
+      {me && filter && !openRepos.some((r) => `${r.workspace}/${r.name}`.toLowerCase().includes(filter)) && <SidebarHint>No results for "{filter}"</SidebarHint>}
       {me &&
         openRepos.filter((r) => !filter || `${r.workspace}/${r.name}`.toLowerCase().includes(filter)).map((r) => (
           <SidebarItem

@@ -1,7 +1,7 @@
 import { LayoutDashboard } from "lucide-react";
 import { closeJob, goDashboard, openJenkins, openJob, useJenkins } from "../../features/jenkins/jenkins";
 import { useActiveTabs } from "../../stores/tabStore";
-import { SidebarSection } from "../sidebar/SidebarSection";
+import { SidebarHint, SidebarSection } from "../sidebar/SidebarSection";
 import { SidebarItem } from "../sidebar/SidebarItem";
 import { JenkinsIcon, VpnBadge } from "./JenkinsBits";
 
@@ -21,6 +21,7 @@ export function JenkinsSidebarSection({ filter = "" }: { filter?: string }) {
         onClick={() => (goDashboard(), openJenkins())}
         trailing={<VpnBadge />}
       />
+      {me && filter && !openJobs.some((j) => j.fullName.toLowerCase().includes(filter)) && <SidebarHint>No results for "{filter}"</SidebarHint>}
       {me &&
         openJobs.filter((j) => !filter || j.fullName.toLowerCase().includes(filter)).map((j) => (
           <SidebarItem

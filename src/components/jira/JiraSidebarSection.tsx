@@ -32,6 +32,7 @@ export function JiraSidebarSection({ filter = "" }: { filter?: string }) {
         </div>
       )}
       {me && issues?.length === 0 && <SidebarHint>Nothing assigned to you in the current sprint.</SidebarHint>}
+      {filter && me && issues && !issues.some((i) => `${i.key} ${i.summary}`.toLowerCase().includes(filter)) && <SidebarHint>No results for "{filter}"</SidebarHint>}
       {issues?.filter((i) => !filter || `${i.key} ${i.summary}`.toLowerCase().includes(filter)).map((i) => {
         const hasBranch = branchKeys.includes(i.key);
         return (
