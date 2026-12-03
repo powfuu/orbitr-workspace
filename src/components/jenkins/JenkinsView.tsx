@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { branchesOf, buildUrl, jobDetail, listJobs, startBuild, useJenkins, waitForBuild, type Job, type JobDetail } from "../../features/jenkins/jenkins";
 import { branchParam, duration } from "../../features/jenkins/jenkinsParse";
 import { useWorkspaces } from "../../stores/workspaceStore";
-import { branchService } from "../../services/git";
+import { branchService, gitMore, remoteService } from "../../services/git";
+import { BranchPicker, type BranchGroup } from "./BranchPicker";
 import { isTauri } from "../../lib/platform";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
@@ -106,16 +107,33 @@ function Connected() {
   );
 }
 
-/** Local branches of the project whose name appears in the job's name (current first). */
+/** The local project this job builds — by project name, folder name or the git remote's repo name — and its branches. */
 function useProjectBranches(jobName: string) {
   const projects = useWorkspaces((s) => s.projects);
-  const [branches, setBranches] = useState<string[]>([]);
+  const [res, setRes] = useState<{ current?: string; local: string[]; remote: string[] }>({ local: [], remote: [] });
   useEffect(() => {
-    const p = Object.values(projects).find((x) => norm(x.name) && norm(jobName).includes(norm(x.name)));
-    if (!p) return setBranches([]);
-    branchService.list(p.path).then((bs) => setBranches([...bs].sort((a, b) => Number(b.current) - Number(a.current)).map((b) => b.name)), () => setBranches([]));
+    let alive = true;
+    const job = norm(jobName);
+    const hit = (s: string) => norm(s).length > 3 && job.includes(norm(s));
+    void (async () => {
+      const list = Object.values(projects);
+      let p = list.find((x) => hit(x.name) || hit(x.path.split("/").pop() ?? ""));
+      if (!p) {
+        for (const x of list) {
+          const remotes = await remoteService.list(x.path).catch(() => []);
+          if (remotes.some((r) => hit(r.url.split("/").pop()?.replace(/\.git$/, "") ?? ""))) {
+            p = x;
+            break;
+          }
+        }
+      }
+      if (!p) return alive && setRes({ local: [], remote: [] });
+      const [bs, rs] = await Promise.all([branchService.list(p.path).catch(() => []), gitMore.remoteBranches(p.path).catch(() => [])]);
+      if (alive) setRes({ current: bs.find((x) => x.current)?.name, local: bs.map((x) => x.name), remote: rs.map((r) => r.replace(/^[^/]+\//, "")).filter((r) => r !== "HEAD") });
+    })();
+    return () => void (alive = false);
   }, [projects, jobName]);
-  return branches;
+  return res;
 }
 
 function JobPanel({ job }: { job: Job }) {
@@ -170,11 +188,19 @@ function Deploy({ job, label }: { job: Job; label: string }) {
     }, (e) => setError(String(e)));
   }, [job, tick]);
 
-  // Prefill the branch parameter with your current branch once both are known.
   const bp = detail ? branchParam(detail.params) : undefined;
+  const recent = useMemo(() => [...new Set((detail?.builds ?? []).map((b) => (bp ? b.params[bp.name] : "")).filter((x): x is string => !!x))].slice(0, 8), [detail, bp]);
+  const groups: BranchGroup[] = [
+    ...(branches.current ? [{ label: "current branch", icon: "local" as const, items: [branches.current] }] : []),
+    { label: "recently deployed", icon: "recent", items: recent },
+    { label: "local", icon: "local", items: branches.local },
+    { label: "remote", icon: "remote", items: branches.remote },
+  ];
+  // Never start empty: your current branch, else the last one deployed, else Jenkins' default.
+  const fallback = branches.current ?? recent[0];
   useEffect(() => {
-    if (bp && branches[0] && bp.type === "string") setValues((v) => ({ ...v, [bp.name]: branches[0]! }));
-  }, [bp?.name, branches[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (bp && bp.type !== "choice" && fallback) setValues((v) => (v[bp.name] && v[bp.name] !== bp.value ? v : { ...v, [bp.name]: fallback }));
+  }, [bp?.name, fallback]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const deploy = async () => {
     const shownParams = detail?.params.map((p) => `${p.name} = ${p.type === "password" ? "•••" : values[p.name] ?? ""}`).join("\n");
@@ -206,18 +232,18 @@ function Deploy({ job, label }: { job: Job; label: string }) {
                   <select value={values[p.name] ?? ""} onChange={(e) => setValues({ ...values, [p.name]: e.target.value })} className="h-8 w-full rounded-md bg-bg px-2 font-mono text-[12px] text-fg ring-1 ring-line outline-none">
                     {p.choices.map((c) => <option key={c}>{c}</option>)}
                   </select>
+                ) : p === bp ? (
+                  <BranchPicker value={values[p.name] ?? ""} onChange={(v) => setValues({ ...values, [p.name]: v })} groups={groups} current={branches.current} />
                 ) : p.type === "boolean" ? (
                   <input type="checkbox" checked={values[p.name] === "true"} onChange={(e) => setValues({ ...values, [p.name]: String(e.target.checked) })} className="size-4 accent-fg" />
                 ) : (
                   <>
                     <input
                       type={p.type === "password" ? "password" : "text"}
-                      list={p === bp ? `br-${job.fullName}` : undefined}
                       value={values[p.name] ?? ""}
                       onChange={(e) => setValues({ ...values, [p.name]: e.target.value })}
                       className="h-8 w-full rounded-md bg-bg px-2.5 font-mono text-[12px] text-fg ring-1 ring-line outline-none focus:ring-fg/40"
                     />
-                    {p === bp && <datalist id={`br-${job.fullName}`}>{branches.map((b) => <option key={b} value={b} />)}</datalist>}
                   </>
                 )}
               </label>

@@ -155,18 +155,51 @@ export const duration = (ms: number) => {
 /** Console text → plain text: drops Jenkins' hidden console notes (ESC[8mha:…ESC[0m) and ANSI colours. */
 export const cleanLog = (s: string) => s.replace(/\x1b\[8mha:[^\x1b]*\x1b\[0m/g, "").replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "");
 
-const ERR = /\b(ERROR|FATAL|FAILURE|FAILED|Exception|exit code [1-9]|npm ERR!|error TS\d+|Error:|BUILD FAILED|Tests? failed|returned status code [1-9])/;
+const ERR = /✕|✖|\bFAIL\b|npm ERR!|\b(ERROR|FATAL|FAILURE|FAILED|Exception|exit code [1-9]|npm ERR!|error TS\d+|Error:|BUILD FAILED|Tests? failed|returned status code [1-9])/;
 const NOISE = /^\[Pipeline\]|^Finished: FAILURE$/;
 export const isErrorLine = (l: string) => ERR.test(l) && !NOISE.test(l.trim());
 export const isWarnLine = (l: string) => /\b(WARN(ING)?|deprecated)\b/i.test(l);
+/** Jenkins' own wrap-up ("script returned exit code 1"): true but useless — the cause is above it. */
+const GENERIC = /script returned exit code|returned status code|^ERROR: Build step failed|^Finished:|^Build step '.*' marked build as failure/;
+const STRONG = /npm ERR!|error TS\d+|\bERR!|\bFAIL\b|✕|✖|×|\bException\b|\bError:|\bERROR\b|\bFATAL\b|BUILD FAILED|Tests?:.*failed|failed with|Cannot find|not found|No such file|Permission denied|SyntaxError|TypeError|ReferenceError|Unauthorized|denied/;
 
-/** First real error in the log with a few lines of context before/after (null when none). */
-export function errorExcerpt(log: string, before = 6, after = 12): { line: number; lines: string[] } | null {
-  const lines = log.split("\n");
-  const i = lines.findIndex(isErrorLine);
-  if (i < 0) return null;
-  return { line: i + 1, lines: lines.slice(Math.max(0, i - before), i + after) };
+/** Lines of one stage: from "[Pipeline] { (Name)" to its closing "[Pipeline] // stage". Whole log when not found. */
+export function stageLines(lines: string[], stage?: string): { from: number; to: number } {
+  if (stage) {
+    const from = lines.findIndex((l) => l.trim() === `[Pipeline] { (${stage})`);
+    if (from >= 0) {
+      let to = lines.findIndex((l, i) => i > from && /^\[Pipeline\] \/\/ stage$/.test(l.trim()));
+      if (to < 0) to = lines.length;
+      return { from, to };
+    }
+  }
+  return { from: 0, to: lines.length };
 }
+
+/**
+ * The real cause of a failure: inside the failed stage, the first specific error (npm ERR!, a failing
+ * test, an exception…) — not Jenkins' closing "script returned exit code 1". When the stage has no
+ * recognisable error line, its last output lines (what ran right before it died).
+ */
+export function errorExcerpt(log: string, stage?: string, before = 4, after = 14): { line: number; lines: string[] } | null {
+  const lines = log.split("\n");
+  const { from, to } = stageLines(lines, stage);
+  const real = (l: string) => !NOISE.test(l.trim()) && !GENERIC.test(l.trim());
+  for (let i = from; i < to; i++) {
+    if (real(lines[i]!) && STRONG.test(lines[i]!)) {
+      const out = lines.slice(Math.max(from, i - before), Math.min(to, i + after)).filter((l) => !l.trim().startsWith("[Pipeline]"));
+      return { line: i + 1, lines: out };
+    }
+  }
+  // No specific error: the stage's last real output.
+  const tail: number[] = [];
+  for (let i = to - 1; i >= from && tail.length < 18; i--) if (lines[i]!.trim() && !lines[i]!.trim().startsWith("[Pipeline]")) tail.unshift(i);
+  if (!tail.length) return null;
+  return { line: tail[0]! + 1, lines: tail.map((i) => lines[i]!) };
+}
+
+/** Repo name from the checkout line ("Checking out git https://…/team/my-repo.git into …"). */
+export const repoFromLog = (log: string) => /Checking out git \S*\/([^/\s]+?)(?:\.git)?\s/.exec(log)?.[1] ?? null;
 
 /** After the first failure, stages that never ran (0 s, "failed") are really skipped. */
 export function markSkipped(stages: JenkinsStage[]): (JenkinsStage & { skipped: boolean })[] {

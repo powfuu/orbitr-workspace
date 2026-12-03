@@ -48,9 +48,13 @@ test("builds, stages and queue", () => {
 test("cleans console notes, finds the error, marks skipped stages", async () => {
   const { cleanLog, errorExcerpt, markSkipped } = await import("./jenkinsParse.ts");
   assert.equal(cleanLog("Started by user \x1b[8mha:////4NMn+AAA==\x1b[0mEMOLL4P\n\x1b[31mred\x1b[0m"), "Started by user EMOLL4P\nred");
-  const ex = errorExcerpt("a\n[Pipeline] stage\nnpm ERR! code ELIFECYCLE\nb");
-  assert.equal(ex?.line, 3);
-  assert.equal(errorExcerpt("all good\nFinished: SUCCESS"), null);
+  const log = ["[Pipeline] { (Init)", "ok", "[Pipeline] // stage", "[Pipeline] { (Test-Package)", "+ npm test", " FAIL src/a.spec.ts", "  ✕ renders (5 ms)", "[Pipeline] }", "[Pipeline] // stage", "[Pipeline] End of Pipeline", "ERROR: script returned exit code 1", "Finished: FAILURE"].join("\n");
+  const ex = errorExcerpt(log, "Test-Package");
+  assert.equal(ex?.line, 6);
+  assert.ok(ex?.lines.includes("  ✕ renders (5 ms)"));
+  assert.ok(!ex?.lines.some((l) => l.includes("exit code")));
+  // No specific error line: the stage's last output.
+  assert.deepEqual(errorExcerpt("[Pipeline] { (Build)\nstep 1\nstep 2\n[Pipeline] // stage\nERROR: script returned exit code 1", "Build")?.lines, ["step 1", "step 2"]);
   const st = markSkipped([{ name: "Init", state: "success", durationMs: 15000 }, { name: "Test", state: "failed", durationMs: 19000 }, { name: "Build", state: "failed", durationMs: 0 }]);
   assert.deepEqual(st.map((s) => s.skipped), [false, false, true]);
 });

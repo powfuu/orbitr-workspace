@@ -62,7 +62,7 @@ export function BuildPanel({ job, n, onDone }: { job: Job; n: number; onDone: ()
   const staged = useMemo(() => markSkipped(stages), [stages]);
   const failedStage = staged.find((s) => s.state === "failed" && !s.skipped);
   const failed = info?.state === "failed" || info?.state === "unstable";
-  const excerpt = useMemo(() => (failed ? errorExcerpt(log) : null), [failed, log]);
+  const excerpt = useMemo(() => (failed ? errorExcerpt(log, failedStage?.name) : null), [failed, log, failedStage?.name]);
 
   return (
     <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.2 }} className="flex min-w-0 flex-col gap-4">
@@ -97,8 +97,8 @@ export function BuildPanel({ job, n, onDone }: { job: Job; n: number; onDone: ()
 
       {/* Pipeline */}
       {staged.length > 0 && (
-        <div className="overflow-x-auto rounded-xl bg-bg-2 p-3 ring-1 ring-line-soft">
-          <div className="flex w-max items-center">
+        <div className="rounded-xl bg-bg-2 p-3 ring-1 ring-line-soft">
+          <div className="flex flex-wrap items-center gap-y-2">
             {staged.map((s, i) => (
               <div key={i} className="flex items-center">
                 {i > 0 && <ChevronRight size={12} className="mx-0.5 shrink-0 text-faint" />}
