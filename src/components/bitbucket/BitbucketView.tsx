@@ -3,7 +3,7 @@ import { ArrowUpRight, Download, FileText, Folder, FolderGit2, GitBranch, GitCom
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
-import { useBitbucket } from "../../features/bitbucket/bitbucket";
+import { repoOf, useBitbucket } from "../../features/bitbucket/bitbucket";
 import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, cloneRepo, openBbRepo, repos as loadRepos, useBbBrowse, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
 import { groupByProject, pathCrumbs, type BbBranch, type BbRepo } from "../../features/bitbucket/bitbucketParse";
 import { useWorkspaces } from "../../stores/workspaceStore";
@@ -74,10 +74,21 @@ function Dashboard() {
   const [tick, setTick] = useState(0);
 
   useEffect(() => {
-    loadWorkspaces().then((w) => {
-      setList(w);
-      if (!w.some((x) => x.slug === ws) && w[0]) useBbBrowse.setState({ workspace: w[0].slug });
-    }, (e) => (setError(String(e)), setList([])));
+    // Workspaces from the API; when it gives none (token without that scope), the ones your local
+    // projects and opened repos point at.
+    const local = async () => {
+      const fromRemotes = await Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null)));
+      const slugs = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])];
+      return slugs.map((slug) => ({ slug, name: slug }));
+    };
+    loadWorkspaces()
+      .catch(() => [] as { slug: string; name: string }[])
+      .then(async (w) => (w.length ? w : local()))
+      .then((w) => {
+        setList(w);
+        if (!w.length) setRepos([]);
+        else if (!w.some((x) => x.slug === ws)) useBbBrowse.setState({ workspace: w[0]!.slug });
+      });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!ws) return;
@@ -167,7 +178,11 @@ function Dashboard() {
               </div>
             </section>
           ))}
-          {!groups.length && !error && <EmptyState icon={Search} title="No repositories">Nothing matches your search.</EmptyState>}
+          {!groups.length && !error && (
+            <EmptyState icon={list && !list.length ? FolderGit2 : Search} title={list && !list.length ? "No workspaces found" : "No repositories"}>
+              {list && !list.length ? "Your token can't list workspaces (add the read:workspace scope) and no local project points to Bitbucket yet." : "Nothing matches your search."}
+            </EmptyState>
+          )}
         </div>
       )}
     </div>

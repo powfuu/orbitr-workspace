@@ -13,6 +13,8 @@ const QUERY: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.%~()+,=&*:\
 /// (list, read, diff, comments, statuses, create, approve, comment, merge, decline).
 fn route(method: &str, path: &str) -> bool {
     let (p, q) = path.split_once('?').unwrap_or((path, ""));
+    // Folder listings end in "/" (src/<ref>/ or src/<ref>/dir/).
+    let p = p.strip_suffix('/').unwrap_or(p);
     if path.contains("..") || path.contains("//") || !q.chars().all(QUERY) {
         return false;
     }
@@ -237,6 +239,8 @@ mod tests {
         assert!(!route("PUT", "repositories/acme/web/pullrequests/12"));
         assert!(route("GET", "repositories/acme/web/src/main/src/app/a%20b.ts"));
         assert!(route("GET", "repositories/acme?pagelen=100&sort=-updated_on"));
+        assert!(route("GET", "repositories/acme/web/src/master/?pagelen=100&page=1"));
+        assert!(route("GET", "repositories/acme/web/src/master/src/app/?pagelen=100"));
         assert!(route("POST", "repositories/acme/web/refs/branches"));
         assert!(!route("DELETE", "repositories/acme/web/refs/branches/x"));
         assert!(!route("POST", "repositories/acme/web/src"));
