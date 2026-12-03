@@ -73,28 +73,37 @@ function Dashboard() {
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
 
+  const [step, setStep] = useState("");
   // One flow that always ends in repos, an error or an empty state: workspaces → chosen one → its repos.
+  // Every step has a time limit and is shown, so it can never spin silently.
   useEffect(() => {
     let alive = true;
+    const limit = <T,>(p: Promise<T>, what: string, ms = 30_000) =>
+      Promise.race([p, new Promise<T>((_, rej) => setTimeout(() => rej(new Error(`${what} took too long (no answer from Bitbucket in ${ms / 1000}s)`)), ms))]);
     void (async () => {
       setError(null);
       setRepos(null);
-      let w = list;
-      if (!w) {
-        w = await loadWorkspaces().catch(() => []);
-        // None from the API (token without that scope): the ones your local projects and opened repos point at.
-        if (!w.length) {
-          const fromRemotes = await Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null)));
-          w = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])].map((slug) => ({ slug, name: slug }));
-        }
-        if (!alive) return;
-        setList(w);
-      }
-      const pick = w.some((x) => x.slug === ws) ? ws : w[0]?.slug;
-      if (!pick) return alive && setRepos([]);
-      if (pick !== ws) return useBbBrowse.setState({ workspace: pick });
       try {
-        const rs = await loadRepos(pick);
+        let w = list;
+        if (!w) {
+          setStep("Finding your workspaces…");
+          w = await limit(loadWorkspaces(), "Listing workspaces").catch(() => [] as { slug: string; name: string }[]);
+          if (!w.length) {
+            setStep("Looking at your local projects' remotes…");
+            const fromRemotes = await limit(Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null))), "Reading local remotes", 15_000).catch(() => []);
+            w = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])].map((slug) => ({ slug, name: slug }));
+          }
+          if (!alive) return;
+          setList(w);
+        }
+        const pick = w.some((x) => x.slug === ws) ? ws : w[0]?.slug;
+        if (!pick) return alive && setRepos([]);
+        if (pick !== ws) {
+          useBbBrowse.setState({ workspace: pick });
+          return;
+        }
+        setStep(`Loading repositories of ${pick}…`);
+        const rs = await limit(loadRepos(pick), `Loading repositories of ${pick}`, 60_000);
         if (alive) setRepos(rs);
       } catch (e) {
         if (alive) (setError(String(e)), setRepos([]));
@@ -151,7 +160,10 @@ function Dashboard() {
 
       {error && <div className="mb-6 rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
       {!repos ? (
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>
+        <div>
+          <div className="mb-4 flex items-center justify-center gap-2 font-mono text-[11.5px] text-muted"><RefreshCw size={12} className="animate-spin" /> {step || "Loading…"}</div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>
+        </div>
       ) : (
         <div className="space-y-10">
           {groups.map((g) => (
