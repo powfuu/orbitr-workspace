@@ -45,7 +45,7 @@ export function BitbucketConnect() {
   const [token, setToken] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const ready = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim()) && token.trim().length > 10;
+  const ready = email.trim().length > 1 && !/\s/.test(email.trim()) && token.trim().length > 10;
   const submit = async () => {
     if (!ready || busy) return;
     setBusy(true);
@@ -71,8 +71,8 @@ export function BitbucketConnect() {
         <p className="mt-1.5 text-[12.5px] leading-relaxed text-muted">See, create, review and merge pull requests without leaving Orbitr. Nothing changes in Bitbucket unless you press a button.</p>
         <div className="mt-6 space-y-4">
           <div>
-            <div className="mb-1.5 font-mono text-[11px] text-muted">Atlassian email</div>
-            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" type="email" spellCheck={false} autoFocus />
+            <div className="mb-1.5 font-mono text-[11px] text-muted">Atlassian email <span className="text-faint">(or Bitbucket username for an app password)</span></div>
+            <input className={input} value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" spellCheck={false} autoFocus />
           </div>
           <div>
             <div className="mb-1.5 flex items-baseline justify-between font-mono text-[11px] text-muted">

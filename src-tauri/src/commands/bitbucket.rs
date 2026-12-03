@@ -83,7 +83,7 @@ async fn call(email: &str, token: &str, method: reqwest::Method, path: &str, bod
     };
     match status {
         200..=299 => Ok(text),
-        401 => Err("Bitbucket refused the token — reconnect with a new API token".into()),
+        401 => Err("Bitbucket refused these credentials (401). Usual causes: the token is a classic Atlassian token or a Jira one (it must be created with \"Create API token with scopes\" → app Bitbucket), the email isn't the one of your Atlassian account, or it's an app password (then use your Bitbucket username instead of the email).".into()),
         403 => Err(format!("Bitbucket says you don't have permission: {}", detail())),
         404 => Err("not found in Bitbucket (or you can't see it)".into()),
         s => Err(format!("Bitbucket answered {s}: {}", detail())),
