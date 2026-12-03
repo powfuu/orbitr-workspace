@@ -179,48 +179,104 @@ pub async fn bitbucket_commit(email: String, workspace: String, repo: String, br
     }
 }
 
-/// `git clone` of a Bitbucket repo into `parent/<repo>` using the stored token (sent as an HTTP header via
-/// GIT_CONFIG_* env vars: never in argv, never written to the repo's config). Returns the new folder.
+/// Last progress line git printed ("Receiving objects:  45% (450/1000)") → (phase, percent).
+fn clone_progress(line: &str) -> Option<(String, u32)> {
+    let line = line.trim().trim_start_matches("remote: ");
+    let (phase, rest) = line.split_once(':')?;
+    let pct = rest.trim().split('%').next()?.trim().parse::<u32>().ok()?;
+    Some((phase.trim().to_string(), pct.min(100)))
+}
+
+/// `git clone` of a Bitbucket repo into `parent/<name>` using the stored token (sent as an HTTP header via
+/// GIT_CONFIG_* env vars: never in argv, never written to the repo's config). Emits
+/// `bitbucket-clone-progress` { phase, percent } while it runs. Returns the new folder.
 #[tauri::command]
-pub async fn bitbucket_clone(email: String, workspace: String, repo: String, parent: String) -> Result<String, String> {
+pub async fn bitbucket_clone(app: tauri::AppHandle, email: String, workspace: String, repo: String, parent: String, name: Option<String>, branch: Option<String>) -> Result<String, String> {
+    use std::io::Read;
+    use tauri::Emitter;
     let token = keychain::get(&email).ok_or("not connected to Bitbucket")?;
     let ok = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_alphanumeric() || "-_.".contains(c)) && !s.starts_with('.');
-    if !ok(&workspace) || !ok(&repo) {
-        return Err("bad repository name".into());
+    let name = name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| repo.clone());
+    if !ok(&workspace) || !ok(&repo) || !ok(&name) {
+        return Err("bad repository or folder name (letters, digits, - _ . only)".into());
+    }
+    if let Some(b) = &branch {
+        if b.starts_with('-') || b.contains("..") || !b.chars().all(|c| c.is_ascii_graphic()) {
+            return Err("bad branch name".into());
+        }
     }
     let parent = std::path::Path::new(&parent);
     if !parent.is_dir() {
         return Err("choose an existing folder".into());
     }
-    let dest = parent.join(&repo);
+    let dest = parent.join(&name);
     if dest.exists() {
         return Err(format!("{} already exists", dest.display()));
     }
     let auth = base64::engine::general_purpose::STANDARD.encode(format!("x-bitbucket-api-token-auth:{token}"));
     let url = format!("https://bitbucket.org/{workspace}/{repo}.git");
     let dest_s = dest.to_string_lossy().into_owned();
-    let out = tauri::async_runtime::spawn_blocking(move || {
-        crate::process::command("git")
-            .args(["clone", "--", &url, &dest_s])
+    let result = tauri::async_runtime::spawn_blocking(move || -> Result<(), String> {
+        let mut cmd = crate::process::command("git");
+        cmd.args(["clone", "--progress"]);
+        if let Some(b) = &branch {
+            cmd.args(["--branch", b]);
+        }
+        let mut child = cmd
+            .args(["--", &url, &dest_s])
             .env("GIT_TERMINAL_PROMPT", "0")
             .env("GIT_CONFIG_COUNT", "1")
             .env("GIT_CONFIG_KEY_0", "http.https://bitbucket.org/.extraHeader")
             .env("GIT_CONFIG_VALUE_0", format!("Authorization: Basic {auth}"))
-            .output()
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .map_err(|e| e.to_string())?;
+        let mut err = child.stderr.take().ok_or("no stderr")?;
+        let (mut buf, mut all, mut line) = ([0u8; 4096], String::new(), String::new());
+        loop {
+            let n = err.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            for ch in String::from_utf8_lossy(&buf[..n]).chars() {
+                if ch == '\r' || ch == '\n' {
+                    if let Some((phase, percent)) = clone_progress(&line) {
+                        let _ = app.emit("bitbucket-clone-progress", serde_json::json!({ "phase": phase, "percent": percent }));
+                    }
+                    if ch == '\n' {
+                        all.push_str(&line);
+                        all.push('\n');
+                    }
+                    line.clear();
+                } else {
+                    line.push(ch);
+                }
+            }
+        }
+        let status = child.wait().map_err(|e| e.to_string())?;
+        if status.success() {
+            Ok(())
+        } else {
+            let tail: Vec<&str> = all.lines().filter(|l| !l.trim().is_empty()).collect();
+            Err(tail[tail.len().saturating_sub(4)..].join("\n"))
+        }
     })
     .await
-    .map_err(|e| e.to_string())?
     .map_err(|e| e.to_string())?;
-    if out.status.success() {
-        Ok(dest.to_string_lossy().into_owned())
-    } else {
-        Err(String::from_utf8_lossy(&out.stderr).trim().chars().take(500).collect())
-    }
+    result.map(|_| dest.to_string_lossy().into_owned())
 }
 
 #[cfg(test)]
 mod tests {
     use super::route;
+
+    #[test]
+    fn progress() {
+        assert_eq!(super::clone_progress("Receiving objects:  45% (450/1000), 1.2 MiB"), Some(("Receiving objects".into(), 45)));
+        assert_eq!(super::clone_progress("remote: Counting objects: 100% (12/12), done."), Some(("Counting objects".into(), 100)));
+        assert_eq!(super::clone_progress("Cloning into 'x'..."), None);
+    }
 
     #[test]
     fn routes() {

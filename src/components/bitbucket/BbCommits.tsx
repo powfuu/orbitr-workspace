@@ -12,21 +12,18 @@ import { Avatar } from "../git/pr/PrBits";
 /** Commit history of a branch (30 per page, "Load more"). */
 export function CommitsView({ repo, gitRef, onOpen }: { repo: RepoRef; gitRef: string; onOpen: (hash: string) => void }) {
   const [list, setList] = useState<BbCommit[] | null>(null);
-  const [page, setPage] = useState(1);
-  const [more, setMore] = useState(false);
+  const [more, setMore] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     setList(null);
-    setPage(1);
-    loadCommits(repo, gitRef, 1).then((r) => (setList(r.list), setMore(r.more)), (e) => (setError(String(e)), setList([])));
+    loadCommits(repo, gitRef).then((r) => (setList(r.list), setMore(r.next)), (e) => (setError(String(e)), setList([])));
   }, [repo, gitRef]);
   const next = async () => {
     setBusy(true);
-    const r = await loadCommits(repo, gitRef, page + 1).catch(() => ({ list: [], more: false }));
+    const r = await loadCommits(repo, gitRef, more).catch(() => ({ list: [], next: null }));
     setList((l) => [...(l ?? []), ...r.list]);
-    setMore(r.more);
-    setPage(page + 1);
+    setMore(r.next);
     setBusy(false);
   };
   if (!list) return <div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>;

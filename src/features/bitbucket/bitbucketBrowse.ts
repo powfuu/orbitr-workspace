@@ -68,6 +68,19 @@ const json = async <T,>(path: string) => JSON.parse(await send(path)) as T;
 const enc = encodeURIComponent;
 const base = (r: RepoRef) => `repositories/${enc(r.workspace)}/${enc(r.slug)}`;
 const encPath = (p: string) => p.split("/").filter(Boolean).map(enc).join("/");
+/** Bitbucket's "next" link → the path to request (it only ever points back at the API). */
+const nextPath = (next?: string) => (next?.startsWith("https://api.bitbucket.org/2.0/") ? next.slice("https://api.bitbucket.org/2.0/".length) : null);
+/** Follows "next" links (cursor or page based) up to `max` pages. */
+async function all<T>(first: string, max: number): Promise<T[]> {
+  const out: T[] = [];
+  let path: string | null = first;
+  for (let i = 0; path && i < max; i++) {
+    const r: { values: T[]; next?: string } = await json(path);
+    out.push(...r.values);
+    path = nextPath(r.next);
+  }
+  return out;
+}
 
 export async function workspaces(): Promise<{ slug: string; name: string }[]> {
   type W = { slug?: string; name?: string };
@@ -77,13 +90,7 @@ export async function workspaces(): Promise<{ slug: string; name: string }[]> {
 
 /** All repos of a workspace (up to 500), most recently updated first. */
 export async function repos(workspace: string): Promise<BbRepo[]> {
-  const out: BbRepo[] = [];
-  for (let page = 1; page <= 5; page++) {
-    const r = await json<{ values: Parameters<typeof parseRepo>[0][]; next?: string }>(`repositories/${enc(workspace)}?pagelen=100&page=${page}&sort=-updated_on`);
-    out.push(...r.values.map(parseRepo));
-    if (!r.next) break;
-  }
-  return out;
+  return (await all<Parameters<typeof parseRepo>[0]>(`repositories/${enc(workspace)}?pagelen=100&sort=-updated_on`, 5)).map(parseRepo);
 }
 
 export async function branches(r: RepoRef): Promise<BbBranch[]> {
@@ -92,21 +99,16 @@ export async function branches(r: RepoRef): Promise<BbBranch[]> {
 }
 export const createBranch = (r: RepoRef, name: string, hash: string) => post(`${base(r)}/refs/branches`, { name, target: { hash } });
 
-export async function commits(r: RepoRef, ref: string, page = 1): Promise<{ list: BbCommit[]; more: boolean }> {
-  const res = await json<{ values: Parameters<typeof parseCommit>[0][]; next?: string }>(`${base(r)}/commits/${enc(ref)}?pagelen=30&page=${page}`);
-  return { list: res.values.map(parseCommit), more: !!res.next };
+/** One page of history; pass the previous result's `next` to continue. */
+export async function commits(r: RepoRef, ref: string, next?: string | null): Promise<{ list: BbCommit[]; next: string | null }> {
+  const res = await json<{ values: Parameters<typeof parseCommit>[0][]; next?: string }>(next ?? `${base(r)}/commits/${enc(ref)}?pagelen=30`);
+  return { list: res.values.map(parseCommit), next: nextPath(res.next) };
 }
 export const commit = async (r: RepoRef, hash: string) => parseCommit(await json(`${base(r)}/commit/${enc(hash)}`));
 export const commitDiff = (r: RepoRef, hash: string) => send(`${base(r)}/diff/${enc(hash)}`);
 
 export async function listDir(r: RepoRef, ref: string, path: string): Promise<BbEntry[]> {
-  const out: BbEntry[] = [];
-  for (let page = 1; page <= 5; page++) {
-    const res = await json<{ values: Parameters<typeof parseEntries>[0]; next?: string }>(`${base(r)}/src/${enc(ref)}/${encPath(path)}${path ? "/" : ""}?pagelen=100&page=${page}`);
-    out.push(...parseEntries(res.values));
-    if (!res.next) break;
-  }
-  return out;
+  return parseEntries(await all<Parameters<typeof parseEntries>[0][number]>(`${base(r)}/src/${enc(ref)}/${encPath(path)}${path ? "/" : ""}?pagelen=100`, 10));
 }
 export const readFile = (r: RepoRef, ref: string, path: string) => send(`${base(r)}/src/${enc(ref)}/${encPath(path)}`);
 
@@ -116,4 +118,5 @@ export const commitFiles = (r: RepoRef, branch: string, message: string, files: 
   invoke<void>("bitbucket_commit", { email: useBitbucket.getState().email, workspace: r.workspace, repo: r.slug, branch, message, files, parent: parent ?? null });
 
 /** Clones into `parent/<slug>`; returns the folder. */
-export const cloneRepo = (r: RepoRef, parent: string) => invoke<string>("bitbucket_clone", { email: useBitbucket.getState().email, workspace: r.workspace, repo: r.slug, parent });
+export const cloneRepo = (r: RepoRef, parent: string, name?: string, branch?: string) =>
+  invoke<string>("bitbucket_clone", { email: useBitbucket.getState().email, workspace: r.workspace, repo: r.slug, parent, name: name || null, branch: branch || null });

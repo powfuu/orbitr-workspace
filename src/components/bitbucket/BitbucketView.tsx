@@ -1,10 +1,9 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { ArrowUpRight, Download, FileText, Folder, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lock, RefreshCw, Search, X } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { useEffect, useMemo, useState } from "react";
 import { repoOf, useBitbucket } from "../../features/bitbucket/bitbucket";
-import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, cloneRepo, openBbRepo, repos as loadRepos, useBbBrowse, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
+import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, openBbRepo, repos as loadRepos, useBbBrowse, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
 import { groupByProject, pathCrumbs, type BbBranch, type BbRepo } from "../../features/bitbucket/bitbucketParse";
 import { useWorkspaces } from "../../stores/workspaceStore";
 import { useTabs } from "../../stores/tabStore";
@@ -20,6 +19,7 @@ import { FilesView } from "./BbFiles";
 import { CommitsView, CommitDetail } from "./BbCommits";
 import { BranchesView } from "./BbBranches";
 import { BbPrList } from "./BbPrList";
+import { CloneDialog } from "./CloneDialog";
 
 const EASE = [0.2, 0, 0, 1] as const;
 
@@ -73,29 +73,35 @@ function Dashboard() {
   const [q, setQ] = useState("");
   const [tick, setTick] = useState(0);
 
+  // One flow that always ends in repos, an error or an empty state: workspaces → chosen one → its repos.
   useEffect(() => {
-    // Workspaces from the API; when it gives none (token without that scope), the ones your local
-    // projects and opened repos point at.
-    const local = async () => {
-      const fromRemotes = await Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null)));
-      const slugs = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])];
-      return slugs.map((slug) => ({ slug, name: slug }));
-    };
-    loadWorkspaces()
-      .catch(() => [] as { slug: string; name: string }[])
-      .then(async (w) => (w.length ? w : local()))
-      .then((w) => {
+    let alive = true;
+    void (async () => {
+      setError(null);
+      setRepos(null);
+      let w = list;
+      if (!w) {
+        w = await loadWorkspaces().catch(() => []);
+        // None from the API (token without that scope): the ones your local projects and opened repos point at.
+        if (!w.length) {
+          const fromRemotes = await Promise.all(Object.values(useWorkspaces.getState().projects).map((p) => repoOf(p.path).catch(() => null)));
+          w = [...new Set([...fromRemotes.filter(Boolean).map((r) => r!.workspace), ...useBbBrowse.getState().openRepos.map((r) => r.workspace)])].map((slug) => ({ slug, name: slug }));
+        }
+        if (!alive) return;
         setList(w);
-        if (!w.length) setRepos([]);
-        else if (!w.some((x) => x.slug === ws)) useBbBrowse.setState({ workspace: w[0]!.slug });
-      });
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    if (!ws) return;
-    setRepos(null);
-    setError(null);
-    loadRepos(ws).then(setRepos, (e) => (setError(String(e)), setRepos([])));
-  }, [ws, tick]);
+      }
+      const pick = w.some((x) => x.slug === ws) ? ws : w[0]?.slug;
+      if (!pick) return alive && setRepos([]);
+      if (pick !== ws) return useBbBrowse.setState({ workspace: pick });
+      try {
+        const rs = await loadRepos(pick);
+        if (alive) setRepos(rs);
+      } catch (e) {
+        if (alive) (setError(String(e)), setRepos([]));
+      }
+    })();
+    return () => void (alive = false);
+  }, [ws, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const groups = useMemo(() => {
     const f = q.toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -215,7 +221,7 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
           <h1 className="font-mono text-[18px] font-semibold leading-snug text-fg [overflow-wrap:anywhere]">{repo.name}</h1>
         </div>
         <div className="flex shrink-0 gap-2">
-          <CloneButton repo={repo} />
+          <CloneButton repo={repo} branches={branches.map((b) => b.name)} />
           <button className={smallButton} onClick={() => void openUrl(`https://bitbucket.org/${repo.workspace}/${repo.slug}`)}>Bitbucket <ArrowUpRight size={11} /></button>
         </div>
       </div>
@@ -251,34 +257,17 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
   );
 }
 
-function CloneButton({ repo }: { repo: RepoRef }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function CloneButton({ repo, branches }: { repo: RepoRef; branches: string[] }) {
+  const [open, setOpen] = useState(false);
   const projects = useWorkspaces((s) => s.projects);
   const existing = Object.values(projects).find((p) => p.path.split("/").pop() === repo.slug);
-  const clone = async () => {
-    const parent = await pickFolder({ directory: true, multiple: false, title: `Clone ${repo.name} into…` });
-    if (typeof parent !== "string") return;
-    setBusy(true);
-    setError(null);
-    try {
-      const path = await cloneRepo(repo, parent);
-      const id = useWorkspaces.getState().addProject(path);
-      useTabs.getState().open({ type: "project", id });
-    } catch (e) {
-      setError(String(e));
-    } finally {
-      setBusy(false);
-    }
-  };
   if (existing) return <button className={smallButton} onClick={() => useTabs.getState().open({ type: "project", id: existing.id })}><FolderGit2 size={12} /> Open project</button>;
   return (
-    <div className="relative">
-      <button disabled={busy} onClick={() => void clone()} className="flex h-7 items-center gap-1.5 rounded-md bg-fg px-2.5 font-mono text-[11px] font-medium text-bg hover:bg-fg/85 disabled:opacity-60">
-        {busy ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} {busy ? "Cloning…" : "Clone"}
+    <>
+      <button onClick={() => setOpen(true)} className="flex h-7 items-center gap-1.5 rounded-md bg-fg px-2.5 font-mono text-[11px] font-medium text-bg hover:bg-fg/85">
+        <Download size={12} /> Clone
       </button>
-      {error && <div className="absolute right-0 top-9 z-20 w-80 rounded-md bg-bg-2 px-3 py-2 text-[11.5px] text-error ring-1 ring-error/30 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
-    </div>
+      <AnimatePresence>{open && <CloneDialog repo={repo} branches={branches} onClose={() => setOpen(false)} />}</AnimatePresence>
+    </>
   );
 }
-
