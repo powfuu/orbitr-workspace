@@ -18,7 +18,7 @@ fn valid_base(url: &str) -> bool {
 }
 
 const SEG: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.%~()+".contains(c);
-const QUERY: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.%~()+,=&[]*:".contains(c);
+const QUERY: fn(char) -> bool = |c| c.is_ascii_alphanumeric() || "-_.%~()+,=&[]*:{}".contains(c);
 
 /// Allowed calls, relative to the base URL. Reads: server/job/build/queue JSON, pipeline stages,
 /// progressive log. Writes: start a build (with or without parameters) and stop one.
@@ -193,7 +193,7 @@ mod tests {
         assert!(route("GET", "api/json?tree=jobs[name,url,color]"));
         assert!(route("GET", "me/api/json"));
         assert!(route("GET", "queue/item/42/api/json"));
-        assert!(route("GET", "job/app/job/main/api/json?tree=builds[number]"));
+        assert!(route("GET", "job/app/job/main/api/json?tree=builds[number]{0,15}"));
         assert!(route("GET", "job/deploy/12/wfapi/describe"));
         assert!(route("GET", "job/deploy/12/logText/progressiveText?start=100"));
         assert!(route("POST", "job/deploy/buildWithParameters?BRANCH=feature%2Fx&ENV=qa"));
