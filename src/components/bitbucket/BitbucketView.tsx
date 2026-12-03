@@ -176,6 +176,10 @@ function Dashboard() {
     return () => (clearTimeout(t), void (alive = false));
   }, [q, ws]);
 
+  // Instant, typo-tolerant-ish: ignores case, accents, spaces and dashes; matches name or key.
+  const fold = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const matchProjs = projs && q.trim() ? projs.filter((p) => fold(`${p.name}${p.key}`).includes(fold(q))) : projs;
+
   const toggle = (key: string) => setExpanded((s) => {
     const n = new Set(s);
     if (n.has(key)) n.delete(key);
@@ -227,11 +231,29 @@ function Dashboard() {
       {error && <div className="mb-6 rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
 
       {q.trim() ? (
-        !found ? cardSkeletons(6) : found.length ? (
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{found.map((r, i) => <RepoCard key={r.slug} r={r} i={i} />)}</div>
-        ) : (
-          <EmptyState icon={Search} title="No repositories">Nothing in {ws} matches “{q.trim()}”.</EmptyState>
-        )
+        <div className="space-y-10">
+          {/* Projects first: filtered instantly from what's already loaded. */}
+          <section>
+            <div className="mb-3 font-mono text-[11px] lowercase text-faint">projects{matchProjs ? ` ${matchProjs.length}` : ""}</div>
+            {!matchProjs ? (
+              <div className="space-y-2.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[60px] rounded-xl" />)}</div>
+            ) : matchProjs.length ? (
+              <div className="space-y-2.5">
+                {matchProjs.map((p) => <ProjectRow key={p.key} ws={ws} p={p} open={expanded.has(p.key)} onToggle={() => toggle(p.key)} />)}
+              </div>
+            ) : (
+              <div className="text-[12px] text-muted">No project matches.</div>
+            )}
+          </section>
+          <section>
+            <div className="mb-3 flex items-center gap-2 font-mono text-[11px] lowercase text-faint">repositories{found ? ` ${found.length}` : ""} {!found && <RefreshCw size={10} className="animate-spin" />}</div>
+            {!found ? cardSkeletons(3) : found.length ? (
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{found.map((r, i) => <RepoCard key={r.slug} r={r} i={i} />)}</div>
+            ) : (
+              <div className="text-[12px] text-muted">No repository named like “{q.trim()}”.</div>
+            )}
+          </section>
+        </div>
       ) : !projs ? (
         <div className="space-y-2.5">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-[60px] rounded-xl" style={{ opacity: 1 - i * 0.1 }} />)}</div>
       ) : projs.length ? (
