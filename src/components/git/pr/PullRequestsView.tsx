@@ -7,7 +7,7 @@ import { reviewSummary, type BbPr } from "../../../features/bitbucket/bitbucketP
 import { timeAgo } from "../../../lib/time";
 import { cn } from "../../../lib/cn";
 import { EmptyState, smallButton } from "../../jira/JiraBits";
-import { Breadcrumb, Skeleton, screenMotion } from "../../ui/Breadcrumb";
+import { Breadcrumb, CardSkeletons, screenMotion } from "../../ui/Breadcrumb";
 import { Avatar, BitbucketConnect, BitbucketLogo, PrStateChip } from "./PrBits";
 import { PrDetail } from "./PrDetail";
 import { PrCreate } from "./PrCreate";
@@ -73,22 +73,7 @@ function Prs({ path, repo }: { path: string; repo: Repo }) {
   );
 }
 
-function ListSkeleton() {
-  return (
-    <div className="space-y-3">
-      {Array.from({ length: 5 }, (_, i) => (
-        <div key={i} className="flex gap-4 rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft" style={{ opacity: 1 - i * 0.15 }}>
-          <Skeleton className="size-9 rounded-full" />
-          <div className="flex-1 space-y-2.5">
-            <Skeleton className="h-4 w-3/4" />
-            <Skeleton className="h-3 w-1/2" />
-            <Skeleton className="h-3 w-1/3" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
+const ListSkeleton = () => <CardSkeletons n={5} />;
 
 function List({ repo, filter, setFilter, reload, onOpen, onNew }: { repo: Repo; filter: PrFilter; setFilter: (f: PrFilter) => void; reload: number; onOpen: (p: BbPr) => void; onNew: () => void }) {
   const [prs, setPrs] = useState<BbPr[] | null>(null);

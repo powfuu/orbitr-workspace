@@ -34,7 +34,7 @@ function Connected() {
   const nav = useBbBrowse((s) => s.nav);
   const me = useBitbucket((s) => s.me);
   const r = nav.repo;
-  const key = !r ? "home" : `${r.workspace}/${r.slug}:${nav.view}:${nav.ref}:${nav.path}:${nav.commit ?? ""}:${nav.pr?.id ?? ""}`;
+  const key = !r ? "home" : `${r.workspace}/${r.slug}`;
   const viewLabel: Record<RepoView, string> = { files: "Files", commits: "Commits", branches: "Branches", prs: "Pull requests" };
   const crumbs = [
     { key: "root", label: <><BitbucketLogo size={13} /> Bitbucket</>, onClick: r ? bbHome : undefined },
@@ -335,7 +335,7 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
           {VIEWS.map((v) => (
             <button key={v.id} onClick={() => bbView(v.id)} className={cn("relative flex h-9 items-center gap-1.5 px-3 font-mono text-[12px]", nav.view === v.id ? "text-fg" : "text-muted hover:text-fg-2")}>
               <v.icon size={13} /> {v.label}
-              {nav.view === v.id && <motion.span layoutId="bb-view" className="absolute inset-x-1 bottom-0 h-[2px] bg-accent" />}
+              {nav.view === v.id && <motion.span layoutId="bb-view" transition={{ type: "spring", bounce: 0.15, duration: 0.3 }} className="absolute inset-x-1 bottom-0 h-[2px] bg-accent" />}
             </button>
           ))}
         </div>
@@ -346,6 +346,8 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
         )}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div key={`${nav.view}:${nav.ref}:${nav.path}:${nav.commit ?? ""}:${nav.pr?.id ?? ""}`} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.18, ease: EASE }}>
       {nav.view === "files" ? (
         <FilesView repo={repo} gitRef={ref} path={nav.path} file={nav.file} branches={branches.map((b) => b.name)} />
       ) : nav.view === "commits" ? (
@@ -357,6 +359,8 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
       ) : (
         <BbPrList repo={repo} onOpen={(p) => bbPr({ id: p.id, title: p.title })} />
       )}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

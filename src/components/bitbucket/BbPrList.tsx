@@ -6,7 +6,7 @@ import type { RepoRef } from "../../features/bitbucket/bitbucketBrowse";
 import { reviewSummary, type BbPr } from "../../features/bitbucket/bitbucketParse";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
-import { Skeleton } from "../ui/Breadcrumb";
+import { CardSkeletons } from "../ui/Breadcrumb";
 import { EmptyState } from "../jira/JiraBits";
 import { Avatar, PrStateChip } from "../git/pr/PrBits";
 import { GitPullRequest } from "lucide-react";
@@ -37,7 +37,7 @@ export function BbPrList({ repo, onOpen }: { repo: RepoRef; onOpen: (p: BbPr) =>
       </div>
       {error && <div className="rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
       {!prs ? (
-        <div className="space-y-3">{Array.from({ length: 4 }, (_, i) => <Skeleton key={i} className="h-24 rounded-xl" />)}</div>
+        <CardSkeletons n={5} />
       ) : !prs.length ? (
         <EmptyState icon={GitPullRequest} title="No pull requests">Nothing here.</EmptyState>
       ) : (

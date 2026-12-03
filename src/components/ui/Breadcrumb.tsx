@@ -81,3 +81,28 @@ export function CodeSkeleton({ lines = 18 }: { lines?: number }) {
     </div>
   );
 }
+
+/** Card placeholder for PR-like lists: avatar, title, meta line, chips. */
+export function CardSkeletons({ n = 4 }: { n?: number }) {
+  return (
+    <div className="space-y-3">
+      {Array.from({ length: n }, (_, i) => (
+        <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * (0.6 / n) }} transition={{ delay: i * 0.04 }} className="flex gap-4 rounded-xl bg-bg-2 p-5 ring-1 ring-line-soft">
+          <Skeleton className="size-9 shrink-0 rounded-full" />
+          <div className="min-w-0 flex-1 space-y-3">
+            <Skeleton className="h-3.5" style={{ width: `${W[i % W.length]! + 20}%` }} />
+            <div className="flex gap-2">
+              <Skeleton className="h-4 w-28 rounded" />
+              <Skeleton className="h-4 w-20 rounded" />
+            </div>
+            <div className="flex gap-3">
+              <Skeleton className="h-2.5 w-24" />
+              <Skeleton className="h-2.5 w-16" />
+              <Skeleton className="ml-auto h-2.5 w-20" />
+            </div>
+          </div>
+        </motion.div>
+      ))}
+    </div>
+  );
+}
