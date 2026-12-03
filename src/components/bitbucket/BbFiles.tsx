@@ -32,9 +32,9 @@ function Dir({ repo, gitRef, path }: { repo: RepoRef; gitRef: string; path: stri
 
   if (!entries) return <RowSkeletons n={10} />;
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       {error && <div className="rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
-      <div className="overflow-hidden rounded-xl ring-1 ring-line-soft">
+      <div className="space-y-2">
         {entries.map((e, i) => (
           <motion.button
             key={e.path}
@@ -42,14 +42,14 @@ function Dir({ repo, gitRef, path }: { repo: RepoRef; gitRef: string; path: stri
             animate={{ opacity: 1 }}
             transition={{ delay: Math.min(i, 20) * 0.01 }}
             onClick={() => bbPath(e.path, !e.dir)}
-            className="flex w-full items-center gap-3 border-b border-line-soft bg-bg-2 px-5 py-2.5 text-left last:border-b-0 hover:bg-surface"
+            className="flex w-full items-center gap-3 rounded-lg bg-bg-2 px-5 py-3 text-left ring-1 ring-line-soft transition hover:bg-surface hover:ring-line"
           >
             {e.dir ? <Folder size={14} className="shrink-0 text-[#4c8ef7]" /> : <FileText size={14} className="shrink-0 text-muted" />}
             <span className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-fg-2">{e.name}</span>
             {!e.dir && <span className="shrink-0 font-mono text-[10.5px] text-faint">{e.size < 1024 ? `${e.size} B` : `${(e.size / 1024).toFixed(1)} KB`}</span>}
           </motion.button>
         ))}
-        {!entries.length && !error && <div className="bg-bg-2 px-5 py-6 text-center text-[12px] text-muted">Empty folder.</div>}
+        {!entries.length && !error && <div className="rounded-lg bg-bg-2 px-5 py-6 text-center text-[12px] text-muted ring-1 ring-line-soft">Empty folder.</div>}
       </div>
       {readme && (
         <div className="rounded-xl bg-bg-2 p-6 ring-1 ring-line-soft">

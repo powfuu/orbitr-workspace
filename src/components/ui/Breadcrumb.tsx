@@ -53,9 +53,9 @@ const W = [38, 54, 30, 46, 62, 34, 50, 42, 58, 28];
  */
 export function RowSkeletons({ n = 8, avatar = false, twoLines = false }: { n?: number; avatar?: boolean; twoLines?: boolean }) {
   return (
-    <div className="overflow-hidden rounded-xl ring-1 ring-line-soft">
+    <div className="space-y-2">
       {Array.from({ length: n }, (_, i) => (
-        <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * (0.7 / n) }} transition={{ delay: i * 0.03 }} className="flex items-center gap-3 border-b border-line-soft bg-bg-2 px-5 py-3 last:border-b-0">
+        <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * (0.7 / n) }} transition={{ delay: i * 0.03 }} className="flex items-center gap-3 rounded-lg bg-bg-2 px-5 py-3.5 ring-1 ring-line-soft">
           <Skeleton className={avatar ? "size-6 rounded-full" : "size-3.5 rounded"} />
           <div className="min-w-0 flex-1 space-y-1.5">
             <Skeleton className="h-3" style={{ width: `${W[i % W.length]}%` }} />

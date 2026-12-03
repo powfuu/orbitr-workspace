@@ -94,8 +94,9 @@ const cardSkeletons = (n: number) => <div className="grid gap-3 sm:grid-cols-2 x
 function ProjectSkeletons({ n }: { n: number }) {
   const widths = [42, 58, 34, 50, 38, 62, 46];
   return (
-    <div className="space-y-2.5">
-      <Skeleton className="mb-1 h-3 w-20" />
+    <div>
+      <Skeleton className="mb-5 h-3 w-20" />
+      <div className="space-y-3">
       {Array.from({ length: n }, (_, i) => (
         <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * 0.11 }} transition={{ delay: i * 0.04 }} className="flex items-center gap-3 rounded-xl px-5 py-3.5 ring-1 ring-line-soft">
           <Skeleton className="size-3.5 rounded-sm" />
@@ -107,6 +108,7 @@ function ProjectSkeletons({ n }: { n: number }) {
           <Skeleton className="h-3 w-14" />
         </motion.div>
       ))}
+      </div>
     </div>
   );
 }
@@ -278,8 +280,8 @@ function Dashboard() {
       ) : !projs ? (
         <ProjectSkeletons n={7} />
       ) : projs.length ? (
-        <div className="space-y-2.5">
-          <div className="mb-1 font-mono text-[11px] lowercase text-faint">{projs.length} projects</div>
+        <div className="space-y-3">
+          <div className="mb-5 font-mono text-[11px] lowercase text-faint">{projs.length} projects</div>
           {projs.map((p, i) => (
             <motion.div key={p.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 20) * 0.015 }}>
               <ProjectRow ws={ws} p={p} open={expanded.has(p.key)} onToggle={() => toggle(p.key)} />
@@ -328,7 +330,7 @@ function RepoScreen({ repo }: { repo: RepoRef }) {
         </div>
       </div>
 
-      <div className="mb-6 flex flex-wrap items-center gap-3 border-b border-line-soft">
+      <div className="mb-8 flex flex-wrap items-center gap-3 border-b border-line-soft">
         <div className="flex gap-1">
           {VIEWS.map((v) => (
             <button key={v.id} onClick={() => bbView(v.id)} className={cn("relative flex h-9 items-center gap-1.5 px-3 font-mono text-[12px]", nav.view === v.id ? "text-fg" : "text-muted hover:text-fg-2")}>
