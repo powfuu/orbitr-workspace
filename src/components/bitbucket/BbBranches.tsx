@@ -6,7 +6,7 @@ import type { BbBranch } from "../../features/bitbucket/bitbucketParse";
 import { timeAgo } from "../../lib/time";
 import { cn } from "../../lib/cn";
 import { smallButton } from "../jira/JiraBits";
-import { Skeleton } from "../ui/Breadcrumb";
+import { RowSkeletons } from "../ui/Breadcrumb";
 import { Select } from "../ui/Select";
 
 /** Branches (newest first): browse files or history at each one, create a branch. No deleting. */
@@ -54,7 +54,7 @@ export function BranchesView({ repo, branches, onChanged }: { repo: RepoRef; bra
         </motion.div>
       )}
       {!branches.length ? (
-        <div className="space-y-2">{Array.from({ length: 6 }, (_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>
+        <RowSkeletons n={8} twoLines />
       ) : (
         <div className="overflow-hidden rounded-xl ring-1 ring-line-soft">
           {shown.map((b, i) => (

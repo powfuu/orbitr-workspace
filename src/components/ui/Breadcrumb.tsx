@@ -45,3 +45,39 @@ export const Skeleton = ({ className, style }: { className?: string; style?: CSS
 
 /** Screen transition used by multi-screen tabs (Jenkins, Pull requests). */
 export const screenMotion = { initial: { opacity: 0, y: 10 }, animate: { opacity: 1, y: 0 }, exit: { opacity: 0, y: -6 }, transition: { duration: 0.22, ease: EASE } };
+
+const W = [38, 54, 30, 46, 62, 34, 50, 42, 58, 28];
+/**
+ * List placeholder shaped like the real rows: one card with dividers, an icon (or avatar), a name bar,
+ * an optional second line and a short trailing bar; rows fade out down the list.
+ */
+export function RowSkeletons({ n = 8, avatar = false, twoLines = false }: { n?: number; avatar?: boolean; twoLines?: boolean }) {
+  return (
+    <div className="overflow-hidden rounded-xl ring-1 ring-line-soft">
+      {Array.from({ length: n }, (_, i) => (
+        <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * (0.7 / n) }} transition={{ delay: i * 0.03 }} className="flex items-center gap-3 border-b border-line-soft bg-bg-2 px-5 py-3 last:border-b-0">
+          <Skeleton className={avatar ? "size-6 rounded-full" : "size-3.5 rounded"} />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-3" style={{ width: `${W[i % W.length]}%` }} />
+            {twoLines && <Skeleton className="h-2.5" style={{ width: `${W[(i + 4) % W.length]! - 10}%` }} />}
+          </div>
+          <Skeleton className="h-2.5 w-12" />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
+/** Code placeholder: gutter numbers + lines of varied length. */
+export function CodeSkeleton({ lines = 18 }: { lines?: number }) {
+  return (
+    <div className="space-y-2 rounded-xl bg-bg-2 px-4 py-4 ring-1 ring-line-soft">
+      {Array.from({ length: lines }, (_, i) => (
+        <div key={i} className="flex items-center gap-4">
+          <Skeleton className="h-2.5 w-6 opacity-50" />
+          <Skeleton className="h-2.5" style={{ width: `${((i * 37) % 60) + 15}%`, marginLeft: `${(i % 4) * 16}px` }} />
+        </div>
+      ))}
+    </div>
+  );
+}

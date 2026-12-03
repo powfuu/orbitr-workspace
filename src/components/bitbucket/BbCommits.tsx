@@ -5,7 +5,7 @@ import { commit as loadCommit, commitDiff, commits as loadCommits, type RepoRef 
 import type { BbCommit } from "../../features/bitbucket/bitbucketParse";
 import { timeAgo } from "../../lib/time";
 import { smallButton } from "../jira/JiraBits";
-import { Skeleton } from "../ui/Breadcrumb";
+import { CodeSkeleton, RowSkeletons, Skeleton } from "../ui/Breadcrumb";
 import { DiffView } from "../git/DiffView";
 import { Avatar } from "../git/pr/PrBits";
 
@@ -26,7 +26,7 @@ export function CommitsView({ repo, gitRef, onOpen }: { repo: RepoRef; gitRef: s
     setMore(r.next);
     setBusy(false);
   };
-  if (!list) return <div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-14 rounded-lg" />)}</div>;
+  if (!list) return <RowSkeletons n={9} avatar twoLines />;
   return (
     <div className="space-y-4">
       {error && <div className="rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
@@ -76,7 +76,7 @@ export function CommitDetail({ repo, hash }: { repo: RepoRef; hash: string }) {
         <Skeleton className="h-24 rounded-xl" />
       )}
       {diff == null ? (
-        <div className="space-y-2">{Array.from({ length: 10 }, (_, i) => <Skeleton key={i} className="h-4" />)}</div>
+        <CodeSkeleton lines={14} />
       ) : (
         <div className="space-y-4">
           {files.map((f, i) => (

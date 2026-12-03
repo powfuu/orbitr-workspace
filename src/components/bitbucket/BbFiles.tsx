@@ -6,7 +6,7 @@ import type { BbEntry } from "../../features/bitbucket/bitbucketParse";
 import { ONE_DARK, extOf, highlight } from "../../lib/syntax";
 import { cn } from "../../lib/cn";
 import { smallButton } from "../jira/JiraBits";
-import { Skeleton } from "../ui/Breadcrumb";
+import { CodeSkeleton, RowSkeletons } from "../ui/Breadcrumb";
 
 const MAX_VIEW = 400_000;
 
@@ -30,7 +30,7 @@ function Dir({ repo, gitRef, path }: { repo: RepoRef; gitRef: string; path: stri
     }, (e) => (setError(String(e)), setEntries([])));
   }, [repo, gitRef, path]);
 
-  if (!entries) return <div className="space-y-2">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-10 rounded-lg" />)}</div>;
+  if (!entries) return <RowSkeletons n={10} />;
   return (
     <div className="space-y-6">
       {error && <div className="rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
@@ -75,7 +75,7 @@ function FileScreen({ repo, gitRef, path, branches }: { repo: RepoRef; gitRef: s
   };
   useEffect(load, [repo, gitRef, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  if (text == null) return <div className="space-y-2">{Array.from({ length: 14 }, (_, i) => <Skeleton key={i} className="h-4" />)}</div>;
+  if (text == null) return <CodeSkeleton />;
   const binary = text.includes("\u0000");
   const lines = text.slice(0, MAX_VIEW).split("\n");
 
