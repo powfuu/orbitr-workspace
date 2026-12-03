@@ -90,6 +90,27 @@ function RepoCard({ r, i }: { r: BbRepo; i: number }) {
 
 const cardSkeletons = (n: number) => <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: n }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>;
 
+/** Accordion rows as they will look: chevron, folder, name + description, count — fading down the list. */
+function ProjectSkeletons({ n }: { n: number }) {
+  const widths = [42, 58, 34, 50, 38, 62, 46];
+  return (
+    <div className="space-y-2.5">
+      <Skeleton className="mb-1 h-3 w-20" />
+      {Array.from({ length: n }, (_, i) => (
+        <motion.div key={i} initial={{ opacity: 0 }} animate={{ opacity: 1 - i * 0.11 }} transition={{ delay: i * 0.04 }} className="flex items-center gap-3 rounded-xl px-5 py-3.5 ring-1 ring-line-soft">
+          <Skeleton className="size-3.5 rounded-sm" />
+          <Skeleton className="size-4 rounded" />
+          <div className="min-w-0 flex-1 space-y-2">
+            <Skeleton className="h-3.5" style={{ width: `${widths[i % widths.length]}%` }} />
+            <Skeleton className="h-2.5" style={{ width: `${widths[(i + 3) % widths.length]! - 12}%` }} />
+          </div>
+          <Skeleton className="h-3 w-14" />
+        </motion.div>
+      ))}
+    </div>
+  );
+}
+
 /** One project as an accordion: its repos load the first time you open it. */
 function ProjectRow({ ws, p, open, onToggle }: { ws: string; p: BbProject; open: boolean; onToggle: () => void }) {
   const [repos, setRepos] = useState<BbRepo[] | null>(null);
@@ -236,7 +257,7 @@ function Dashboard() {
           <section>
             <div className="mb-3 font-mono text-[11px] lowercase text-faint">projects{matchProjs ? ` ${matchProjs.length}` : ""}</div>
             {!matchProjs ? (
-              <div className="space-y-2.5">{[0, 1, 2].map((i) => <Skeleton key={i} className="h-[60px] rounded-xl" />)}</div>
+              <ProjectSkeletons n={3} />
             ) : matchProjs.length ? (
               <div className="space-y-2.5">
                 {matchProjs.map((p) => <ProjectRow key={p.key} ws={ws} p={p} open={expanded.has(p.key)} onToggle={() => toggle(p.key)} />)}
@@ -255,7 +276,7 @@ function Dashboard() {
           </section>
         </div>
       ) : !projs ? (
-        <div className="space-y-2.5">{Array.from({ length: 7 }, (_, i) => <Skeleton key={i} className="h-[60px] rounded-xl" style={{ opacity: 1 - i * 0.1 }} />)}</div>
+        <ProjectSkeletons n={7} />
       ) : projs.length ? (
         <div className="space-y-2.5">
           <div className="mb-1 font-mono text-[11px] lowercase text-faint">{projs.length} projects</div>
