@@ -16,15 +16,16 @@ import { initTheme } from "./features/theme/applyTheme";
 import { startJiraPolling, useJira } from "./features/jira/jira";
 import { startVpnWatch, useJenkins } from "./features/jenkins/jenkins";
 import { useBitbucket } from "./features/bitbucket/bitbucket";
+import { useBbBrowse } from "./features/bitbucket/bitbucketBrowse";
 import { flushPendingWrites } from "./services/persistence";
 import "@xterm/xterm/css/xterm.css";
 import "./styles/index.css";
 
 // Load persisted state before the first render so the UI never flashes defaults.
-await Promise.all([useLayout, useWorkspaces, useTabs, useHistory, useSessions, useSettings, useEventLog, useSnippets, useFolders, useJira, useJenkins, useBitbucket].map((s) => s.persist.rehydrate()));
+await Promise.all([useLayout, useWorkspaces, useTabs, useHistory, useSessions, useSettings, useEventLog, useSnippets, useFolders, useJira, useJenkins, useBitbucket, useBbBrowse].map((s) => s.persist.rehydrate()));
 initTheme();
 // Tabs saved by an older version can point at things that no longer exist (removed integrations).
-const TAB_TYPES = new Set(["home", "workspace", "project", "agent", "settings", "integrations", "news", "git", "jira", "jenkins"]);
+const TAB_TYPES = new Set(["home", "workspace", "project", "agent", "settings", "integrations", "news", "git", "jira", "jenkins", "bitbucket"]);
 useTabs.getState().closeWhere((t) => !TAB_TYPES.has(t.type));
 window.addEventListener("beforeunload", () => void flushPendingWrites());
 // macOS WebKit adds its own autocorrect / inline-prediction bubbles ("Jorge ×") to text fields.

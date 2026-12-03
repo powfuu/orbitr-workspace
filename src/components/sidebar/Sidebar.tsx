@@ -34,6 +34,7 @@ import { SidebarItem } from "./SidebarItem";
 import { FolderedList } from "./FolderedList";
 import { JiraSidebarSection } from "../jira/JiraSidebarSection";
 import { JenkinsSidebarSection } from "../jenkins/JenkinsSidebarSection";
+import { BitbucketSidebarSection } from "../bitbucket/BitbucketSidebarSection";
 import { useFolders, useRenaming } from "../../features/sidebar/folderStore";
 
 export function Sidebar() {
@@ -298,6 +299,7 @@ export function Sidebar() {
         </SidebarSection>
 
         <JiraSidebarSection />
+        <BitbucketSidebarSection />
         <JenkinsSidebarSection />
       </div>
 

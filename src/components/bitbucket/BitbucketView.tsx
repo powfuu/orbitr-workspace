@@ -1,0 +1,269 @@
+import { AnimatePresence, motion } from "framer-motion";
+import { ArrowUpRight, Download, FileText, Folder, FolderGit2, GitBranch, GitCommitHorizontal, GitPullRequest, Lock, RefreshCw, Search, X } from "lucide-react";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { open as pickFolder } from "@tauri-apps/plugin-dialog";
+import { useEffect, useMemo, useState } from "react";
+import { useBitbucket } from "../../features/bitbucket/bitbucket";
+import { bbCommit, bbHome, bbPath, bbPr, bbRef, bbView, branches as loadBranches, cloneRepo, openBbRepo, repos as loadRepos, useBbBrowse, workspaces as loadWorkspaces, type RepoRef, type RepoView } from "../../features/bitbucket/bitbucketBrowse";
+import { groupByProject, pathCrumbs, type BbBranch, type BbRepo } from "../../features/bitbucket/bitbucketParse";
+import { useWorkspaces } from "../../stores/workspaceStore";
+import { useTabs } from "../../stores/tabStore";
+import { isTauri } from "../../lib/platform";
+import { timeAgo } from "../../lib/time";
+import { cn } from "../../lib/cn";
+import { EmptyState, smallButton } from "../jira/JiraBits";
+import { Breadcrumb, Skeleton, screenMotion } from "../ui/Breadcrumb";
+import { BitbucketConnect, BitbucketLogo } from "../git/pr/PrBits";
+import { PrDetail } from "../git/pr/PrDetail";
+import { BranchPicker } from "../jenkins/BranchPicker";
+import { FilesView } from "./BbFiles";
+import { CommitsView, CommitDetail } from "./BbCommits";
+import { BranchesView } from "./BbBranches";
+import { BbPrList } from "./BbPrList";
+
+const EASE = [0.2, 0, 0, 1] as const;
+
+/** Bitbucket tab: connect (same session as Git → pull requests), dashboard → repo (files, commits, branches, PRs). */
+export function BitbucketView() {
+  const me = useBitbucket((s) => s.me);
+  if (!isTauri) return <EmptyState icon={FolderGit2} title="Bitbucket works in the desktop app">It needs the macOS Keychain to keep your token safe.</EmptyState>;
+  return me ? <Connected /> : <BitbucketConnect />;
+}
+
+function Connected() {
+  const nav = useBbBrowse((s) => s.nav);
+  const me = useBitbucket((s) => s.me);
+  const r = nav.repo;
+  const key = !r ? "home" : `${r.workspace}/${r.slug}:${nav.view}:${nav.ref}:${nav.path}:${nav.commit ?? ""}:${nav.pr?.id ?? ""}`;
+  const viewLabel: Record<RepoView, string> = { files: "Files", commits: "Commits", branches: "Branches", prs: "Pull requests" };
+  const crumbs = [
+    { key: "root", label: <><BitbucketLogo size={13} /> Bitbucket</>, onClick: r ? bbHome : undefined },
+    ...(r ? [{ key: `ws${r.workspace}`, label: r.workspace, onClick: bbHome }] : []),
+    ...(r ? [{ key: `r${r.slug}`, label: r.name, onClick: nav.view !== "files" || nav.path || nav.commit || nav.pr ? () => bbPath("") : undefined }] : []),
+    ...(r && nav.view !== "files" ? [{ key: `v${nav.view}`, label: viewLabel[nav.view], onClick: nav.commit || nav.pr ? () => bbView(nav.view) : undefined }] : []),
+    ...(r && nav.view === "files" ? pathCrumbs(nav.path).map((c, i, all) => ({ key: `p${c.path}`, label: c.name, onClick: i < all.length - 1 ? () => bbPath(c.path) : undefined })) : []),
+    ...(r && nav.commit ? [{ key: `c${nav.commit}`, label: nav.commit.slice(0, 7) }] : []),
+    ...(r && nav.pr ? [{ key: `pr${nav.pr.id}`, label: `#${nav.pr.id} ${nav.pr.title}` }] : []),
+  ];
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <header className="flex items-center gap-3 border-b border-line-soft px-5 py-2">
+        <Breadcrumb items={crumbs} />
+        <span className="ml-auto hidden shrink-0 font-mono text-[11px] text-faint lg:inline">{me?.name}</span>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <AnimatePresence mode="wait" initial={false}>
+          <motion.div key={key} {...screenMotion} className="min-h-full">
+            {!r ? <Dashboard /> : <RepoScreen repo={r} />}
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Dashboard
+
+function Dashboard() {
+  const ws = useBbBrowse((s) => s.workspace);
+  const openRepos = useBbBrowse((s) => s.openRepos);
+  const [list, setList] = useState<{ slug: string; name: string }[] | null>(null);
+  const [repos, setRepos] = useState<BbRepo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    loadWorkspaces().then((w) => {
+      setList(w);
+      if (!w.some((x) => x.slug === ws) && w[0]) useBbBrowse.setState({ workspace: w[0].slug });
+    }, (e) => (setError(String(e)), setList([])));
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!ws) return;
+    setRepos(null);
+    setError(null);
+    loadRepos(ws).then(setRepos, (e) => (setError(String(e)), setRepos([])));
+  }, [ws, tick]);
+
+  const groups = useMemo(() => {
+    const f = q.toLowerCase().replace(/[^a-z0-9]/g, "");
+    return groupByProject((repos ?? []).filter((r) => !f || `${r.name}${r.slug}${r.project}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(f)));
+  }, [repos, q]);
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-8 py-12">
+      <div className="mb-10 text-center">
+        <motion.div initial={{ scale: 0.8, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={{ duration: 0.35, ease: EASE }} className="mx-auto mb-4 grid size-14 place-items-center rounded-2xl bg-bg-2 ring-1 ring-line-soft">
+          <BitbucketLogo size={28} />
+        </motion.div>
+        <h1 className="font-mono text-[22px] font-semibold tracking-tight text-fg">Repositories</h1>
+        <p className="mt-1 text-[12.5px] text-muted">Browse code, branches, commits and pull requests. Clone or edit and commit without opening Bitbucket.</p>
+      </div>
+
+      {list && list.length > 1 && (
+        <div className="mb-5 flex flex-wrap justify-center gap-2">
+          {list.map((w) => (
+            <button key={w.slug} onClick={() => useBbBrowse.setState({ workspace: w.slug })} className={cn("h-8 rounded-full px-3.5 font-mono text-[11.5px] ring-1 transition", ws === w.slug ? "bg-fg text-bg ring-fg" : "text-fg-2 ring-line hover:bg-surface")}>
+              {w.name}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="mx-auto mb-10 flex max-w-2xl items-center gap-2">
+        <div className="flex h-11 flex-1 items-center gap-2.5 rounded-xl bg-bg-2 px-4 ring-1 ring-line focus-within:ring-fg/40">
+          <Search size={15} className="text-faint" />
+          <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={repos ? `Search ${repos.length} repositories…` : "Search repositories…"} className="w-full bg-transparent font-mono text-[13px] text-fg outline-none placeholder:text-faint" />
+          {q && <button onClick={() => setQ("")} className="text-faint hover:text-fg"><X size={14} /></button>}
+        </div>
+        <button className={cn(smallButton, "h-11 px-3.5")} onClick={() => setTick((t) => t + 1)} title="Reload"><RefreshCw size={14} /></button>
+      </div>
+
+      {!!openRepos.length && !q && (
+        <section className="mb-10">
+          <div className="mb-3 font-mono text-[11px] lowercase text-faint">open</div>
+          <div className="flex flex-wrap gap-2">
+            {openRepos.map((r) => (
+              <button key={`${r.workspace}/${r.slug}`} onClick={() => openBbRepo(r)} className="flex h-8 max-w-full items-center gap-2 rounded-lg bg-bg-2 px-3 font-mono text-[12px] text-fg-2 ring-1 ring-line-soft hover:text-fg hover:ring-line">
+                <FolderGit2 size={12} /> <span className="truncate">{r.name}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {error && <div className="mb-6 rounded-lg bg-error/10 px-4 py-3 text-[12.5px] text-error ring-1 ring-error/25 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
+      {!repos ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 9 }, (_, i) => <Skeleton key={i} className="h-[92px] rounded-xl" />)}</div>
+      ) : (
+        <div className="space-y-10">
+          {groups.map((g) => (
+            <section key={g.project}>
+              <div className="mb-3 flex items-center gap-2 font-mono text-[11px] lowercase text-faint">
+                <Folder size={11} /> {g.project || "no project"} <span className="opacity-60">{g.repos.length}</span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                {g.repos.map((r, i) => (
+                  <motion.button
+                    key={r.slug}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.25, delay: Math.min(i, 20) * 0.015, ease: EASE }}
+                    whileHover={{ y: -2 }}
+                    onClick={() => openBbRepo(r)}
+                    className="group flex min-w-0 flex-col rounded-xl bg-bg-2 p-4 text-left ring-1 ring-line-soft transition-shadow hover:shadow-[0_12px_32px_-16px_rgba(0,0,0,0.6)] hover:ring-line"
+                  >
+                    <span className="flex items-start gap-2">
+                      <span className="line-clamp-2 flex-1 font-mono text-[12.5px] font-medium leading-snug text-fg [overflow-wrap:anywhere]">{r.name}</span>
+                      {r.private && <Lock size={11} className="mt-0.5 shrink-0 text-faint" />}
+                    </span>
+                    {r.description && <span className="mt-1 line-clamp-2 text-[11.5px] leading-snug text-muted">{r.description}</span>}
+                    <span className="mt-auto flex items-center gap-2 pt-2.5 font-mono text-[10.5px] text-faint">
+                      {r.language && <span>{r.language}</span>}
+                      <span className="ml-auto">{timeAgo(r.updated)}</span>
+                    </span>
+                  </motion.button>
+                ))}
+              </div>
+            </section>
+          ))}
+          {!groups.length && !error && <EmptyState icon={Search} title="No repositories">Nothing matches your search.</EmptyState>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- Repo
+
+const VIEWS: { id: RepoView; label: string; icon: typeof FileText }[] = [
+  { id: "files", label: "Files", icon: FileText },
+  { id: "commits", label: "Commits", icon: GitCommitHorizontal },
+  { id: "branches", label: "Branches", icon: GitBranch },
+  { id: "prs", label: "Pull requests", icon: GitPullRequest },
+];
+
+function RepoScreen({ repo }: { repo: RepoRef }) {
+  const nav = useBbBrowse((s) => s.nav);
+  const [branches, setBranches] = useState<BbBranch[]>([]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => void loadBranches(repo).then(setBranches, () => setBranches([])), [repo, tick]);
+  const ref = nav.ref || repo.mainBranch;
+  const showRef = nav.view === "files" || nav.view === "commits";
+
+  return (
+    <div className="mx-auto w-full max-w-5xl px-8 py-8">
+      <div className="mb-6 flex flex-wrap items-start gap-4">
+        <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-bg-2 ring-1 ring-line-soft"><FolderGit2 size={20} className="text-fg" /></div>
+        <div className="min-w-0 flex-1">
+          <div className="mb-1 font-mono text-[11px] text-faint">{repo.workspace}</div>
+          <h1 className="font-mono text-[18px] font-semibold leading-snug text-fg [overflow-wrap:anywhere]">{repo.name}</h1>
+        </div>
+        <div className="flex shrink-0 gap-2">
+          <CloneButton repo={repo} />
+          <button className={smallButton} onClick={() => void openUrl(`https://bitbucket.org/${repo.workspace}/${repo.slug}`)}>Bitbucket <ArrowUpRight size={11} /></button>
+        </div>
+      </div>
+
+      <div className="mb-6 flex flex-wrap items-center gap-3 border-b border-line-soft">
+        <div className="flex gap-1">
+          {VIEWS.map((v) => (
+            <button key={v.id} onClick={() => bbView(v.id)} className={cn("relative flex h-9 items-center gap-1.5 px-3 font-mono text-[12px]", nav.view === v.id ? "text-fg" : "text-muted hover:text-fg-2")}>
+              <v.icon size={13} /> {v.label}
+              {nav.view === v.id && <motion.span layoutId="bb-view" className="absolute inset-x-1 bottom-0 h-[2px] bg-accent" />}
+            </button>
+          ))}
+        </div>
+        {showRef && (
+          <div className="mb-1.5 ml-auto w-64">
+            <BranchPicker value={ref} onChange={bbRef} groups={[{ label: "branches", icon: "remote", items: branches.map((b) => b.name) }]} />
+          </div>
+        )}
+      </div>
+
+      {nav.view === "files" ? (
+        <FilesView repo={repo} gitRef={ref} path={nav.path} file={nav.file} branches={branches.map((b) => b.name)} />
+      ) : nav.view === "commits" ? (
+        nav.commit ? <CommitDetail repo={repo} hash={nav.commit} /> : <CommitsView repo={repo} gitRef={ref} onOpen={bbCommit} />
+      ) : nav.view === "branches" ? (
+        <BranchesView repo={repo} branches={branches} onChanged={() => setTick((t) => t + 1)} />
+      ) : nav.pr ? (
+        <div className="-mx-8 -my-10"><PrDetail repo={{ workspace: repo.workspace, repo: repo.slug }} id={nav.pr.id} onChanged={() => undefined} onLoaded={(title) => nav.pr && title !== nav.pr.title && bbPr({ id: nav.pr.id, title })} /></div>
+      ) : (
+        <BbPrList repo={repo} onOpen={(p) => bbPr({ id: p.id, title: p.title })} />
+      )}
+    </div>
+  );
+}
+
+function CloneButton({ repo }: { repo: RepoRef }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const projects = useWorkspaces((s) => s.projects);
+  const existing = Object.values(projects).find((p) => p.path.split("/").pop() === repo.slug);
+  const clone = async () => {
+    const parent = await pickFolder({ directory: true, multiple: false, title: `Clone ${repo.name} into…` });
+    if (typeof parent !== "string") return;
+    setBusy(true);
+    setError(null);
+    try {
+      const path = await cloneRepo(repo, parent);
+      const id = useWorkspaces.getState().addProject(path);
+      useTabs.getState().open({ type: "project", id });
+    } catch (e) {
+      setError(String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (existing) return <button className={smallButton} onClick={() => useTabs.getState().open({ type: "project", id: existing.id })}><FolderGit2 size={12} /> Open project</button>;
+  return (
+    <div className="relative">
+      <button disabled={busy} onClick={() => void clone()} className="flex h-7 items-center gap-1.5 rounded-md bg-fg px-2.5 font-mono text-[11px] font-medium text-bg hover:bg-fg/85 disabled:opacity-60">
+        {busy ? <RefreshCw size={12} className="animate-spin" /> : <Download size={12} />} {busy ? "Cloning…" : "Clone"}
+      </button>
+      {error && <div className="absolute right-0 top-9 z-20 w-80 rounded-md bg-bg-2 px-3 py-2 text-[11.5px] text-error ring-1 ring-error/30 [overflow-wrap:anywhere]">{error.replace(/^Error:\s*/, "")}</div>}
+    </div>
+  );
+}
+

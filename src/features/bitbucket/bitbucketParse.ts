@@ -190,3 +190,108 @@ export function defaultDestination(source: string, branches: string[], main: str
 
 /** Summary of reviews: "2/3 approved", any changes requested. */
 export const reviewSummary = (rs: BbReviewer[]) => ({ approved: rs.filter((r) => r.state === "approved").length, changes: rs.some((r) => r.state === "changes"), total: rs.filter((r) => r.reviewer).length });
+
+// ---- Repositories, branches, commits, files ----
+
+export interface BbRepo {
+  workspace: string;
+  slug: string;
+  name: string;
+  description: string;
+  private: boolean;
+  language: string;
+  updated: number;
+  mainBranch: string;
+  project: string;
+  url: string;
+}
+export interface BbBranch {
+  name: string;
+  hash: string;
+  date: number;
+  message: string;
+  author: string;
+}
+export interface BbCommit {
+  hash: string;
+  date: number;
+  message: string;
+  author: string;
+  avatar: string;
+}
+export interface BbEntry {
+  path: string;
+  name: string;
+  dir: boolean;
+  size: number;
+}
+
+interface RawRepo {
+  slug?: string;
+  name?: string;
+  full_name?: string;
+  description?: string;
+  is_private?: boolean;
+  language?: string;
+  updated_on?: string;
+  mainbranch?: { name?: string } | null;
+  project?: { name?: string; key?: string } | null;
+  links?: { html?: { href?: string } };
+  workspace?: { slug?: string };
+}
+export function parseRepo(r: RawRepo): BbRepo {
+  const [ws, slug] = (r.full_name ?? "").split("/");
+  return {
+    workspace: r.workspace?.slug ?? ws ?? "",
+    slug: r.slug ?? slug ?? "",
+    name: r.name ?? r.slug ?? "",
+    description: r.description ?? "",
+    private: r.is_private ?? true,
+    language: r.language ?? "",
+    updated: r.updated_on ? Date.parse(r.updated_on) || 0 : 0,
+    mainBranch: r.mainbranch?.name ?? "master",
+    project: r.project?.name ?? "",
+    url: r.links?.html?.href ?? "",
+  };
+}
+
+/** Bitbucket's "Name <email>" author line → "Name" (or the linked account's name). */
+const authorName = (a?: { raw?: string; user?: { display_name?: string } }) => a?.user?.display_name ?? (a?.raw ?? "").replace(/\s*<[^>]*>\s*$/, "").trim();
+
+interface RawCommit {
+  hash?: string;
+  date?: string;
+  message?: string;
+  author?: { raw?: string; user?: { display_name?: string; links?: { avatar?: { href?: string } } } };
+}
+export const parseCommit = (c: RawCommit): BbCommit => ({
+  hash: c.hash ?? "",
+  date: c.date ? Date.parse(c.date) || 0 : 0,
+  message: (c.message ?? "").trim(),
+  author: authorName(c.author),
+  avatar: c.author?.user?.links?.avatar?.href ?? "",
+});
+export const parseBranch = (b: { name?: string; target?: RawCommit }): BbBranch => {
+  const c = parseCommit(b.target ?? {});
+  return { name: b.name ?? "", hash: c.hash, date: c.date, message: c.message.split("\n")[0] ?? "", author: c.author };
+};
+
+/** Directory listing: folders first, then files, alphabetical. */
+export function parseEntries(values: { type?: string; path?: string; size?: number }[]): BbEntry[] {
+  return values
+    .map((v) => ({ path: v.path ?? "", name: (v.path ?? "").split("/").pop() ?? "", dir: v.type === "commit_directory", size: v.size ?? 0 }))
+    .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+}
+
+/** "a/b/c.ts" → ["a", "a/b", "a/b/c.ts"] with names, for a path breadcrumb. */
+export const pathCrumbs = (path: string) => {
+  const parts = path.split("/").filter(Boolean);
+  return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join("/") }));
+};
+
+/** Repos grouped by Bitbucket project (no project last), each group by most recently updated. */
+export function groupByProject(repos: BbRepo[]): { project: string; repos: BbRepo[] }[] {
+  const m = new Map<string, BbRepo[]>();
+  for (const r of repos) m.set(r.project, [...(m.get(r.project) ?? []), r]);
+  return [...m.entries()].map(([project, rs]) => ({ project, repos: rs.sort((a, b) => b.updated - a.updated) })).sort((a, b) => (a.project ? (b.project ? a.project.localeCompare(b.project) : -1) : 1));
+}

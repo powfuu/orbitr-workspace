@@ -39,3 +39,15 @@ test("files, checks, titles and destinations", () => {
   assert.equal(defaultDestination("feature/x", ["develop", "master"], "master"), "develop");
   assert.equal(defaultDestination("hotfix/1.2", ["develop", "master"], "master"), "master");
 });
+
+test("repos, branches, commits, files", async () => {
+  const p = await import("./bitbucketParse.ts");
+  const r = p.parseRepo({ full_name: "mutuamm/app-web", name: "App Web", is_private: true, mainbranch: { name: "develop" }, project: { name: "AUTOSPRES" }, updated_on: "2026-01-02T00:00:00Z" });
+  assert.deepEqual([r.workspace, r.slug, r.mainBranch, r.project], ["mutuamm", "app-web", "develop", "AUTOSPRES"]);
+  assert.equal(p.parseCommit({ hash: "abc", author: { raw: "Ana López <ana@x.es>" }, message: "fix: x\n\nbody\n" }).author, "Ana López");
+  assert.equal(p.parseBranch({ name: "develop", target: { hash: "h", message: "first line\nsecond" } }).message, "first line");
+  assert.deepEqual(p.parseEntries([{ type: "commit_file", path: "src/b.ts" }, { type: "commit_directory", path: "src/a" }]).map((e) => e.name), ["a", "b.ts"]);
+  assert.deepEqual(p.pathCrumbs("a/b/c.ts").map((c) => c.path), ["a", "a/b", "a/b/c.ts"]);
+  const g = p.groupByProject([{ ...r, project: "" }, r, { ...r, project: "ZETA" }]);
+  assert.deepEqual(g.map((x) => x.project), ["AUTOSPRES", "ZETA", ""]);
+});

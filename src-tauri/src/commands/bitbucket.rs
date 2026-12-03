@@ -144,7 +144,7 @@ fn form_encode(pairs: &[(String, String)]) -> String {
 
 /// Commits edited files straight to a branch on Bitbucket (POST /src). `files`: path → new content.
 #[tauri::command]
-pub async fn bitbucket_commit(email: String, workspace: String, repo: String, branch: String, message: String, files: std::collections::HashMap<String, String>) -> Result<(), String> {
+pub async fn bitbucket_commit(email: String, workspace: String, repo: String, branch: String, message: String, files: std::collections::HashMap<String, String>, parent: Option<String>) -> Result<(), String> {
     let token = keychain::get(&email).ok_or("not connected to Bitbucket")?;
     let ok = |s: &str| !s.is_empty() && s.chars().all(SEG) && !s.contains("..");
     if !ok(&workspace) || !ok(&repo) || branch.trim().is_empty() || message.trim().is_empty() || files.is_empty() {
@@ -154,6 +154,9 @@ pub async fn bitbucket_commit(email: String, workspace: String, repo: String, br
         return Err("bad file path".into());
     }
     let mut pairs = vec![("message".to_string(), message), ("branch".to_string(), branch)];
+    if let Some(p) = parent.filter(|p| p.chars().all(|c| c.is_ascii_hexdigit()) && !p.is_empty()) {
+        pairs.push(("parents".to_string(), p));
+    }
     pairs.extend(files.into_iter().map(|(p, c)| (format!("/{p}"), c)));
     let auth = base64::engine::general_purpose::STANDARD.encode(format!("{email}:{token}"));
     let res = reqwest::Client::new()

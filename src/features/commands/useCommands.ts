@@ -1,7 +1,8 @@
 import { openJira } from "../jira/jira";
 import { openJenkins, useJenkins } from "../jenkins/jenkins";
+import { openBitbucket } from "../bitbucket/bitbucketBrowse";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderPlus,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderGit2, FolderPlus,
   FolderSearch, Gauge, GitBranch, Maximize2, Keyboard, LayoutDashboard, LayoutGrid, ListTree, MessagesSquare, Mic, Palette, PanelLeft,
   PanelRight, Pencil, Plus, RefreshCw, RotateCw, Rows2, Search, Settings, Sparkles, Square, SquareTerminal, TextQuote,
   Rocket, Ticket, Trash2, X, type LucideIcon } from "lucide-react";
@@ -114,6 +115,7 @@ export function useCommands(): Command[] {
     // Navigate
     add({ id: "integrations", title: "Integrations (install agents and editors)", group: "Navigate", icon: Blocks, keywords: "install agents editors neovim", run: () => tabs.open({ type: "integrations" }) });
     add({ id: "jira", title: "Jira (inbox, my issues, branches)", group: "Navigate", icon: Ticket, keywords: "issues tickets mentions comments", run: () => openJira() });
+    add({ id: "bitbucket", title: "Bitbucket (repositories, branches, commits, PRs)", group: "Navigate", icon: FolderGit2, keywords: "repos clone code pull requests", run: () => openBitbucket() });
     add({ id: "jenkins", title: "Jenkins (deploy, builds, logs)", group: "Navigate", icon: Rocket, keywords: "deploy build pipeline ci vpn", run: () => openJenkins() });
     add({ id: "news", title: "News (agent updates, popular models)", group: "Navigate", icon: Newspaper, keywords: "models trending updates changelog", run: () => tabs.open({ type: "news" }) });
     add({ id: "dashboard", title: "Go to Dashboard", group: "Navigate", icon: LayoutDashboard, keywords: "home inicio", run: () => tabs.open({ type: "home" }) });

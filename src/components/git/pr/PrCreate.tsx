@@ -145,6 +145,9 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
           <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-muted">
             reviewers{reviewers.length ? ` ${reviewers.length}` : ""} {loadingReviewers && <Loader2 size={11} className="animate-spin" />}
             <span className="text-faint">· default reviewers are added for you</span>
+            {reviewers.length > 1 && (
+              <button onClick={() => setReviewers([])} className="ml-auto font-sans text-[12px] text-error hover:underline">Remove all</button>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {reviewers.map((r) => (
@@ -154,9 +157,6 @@ export function PrCreate({ path, repo, onCreated, onCancel }: { path: string; re
               </motion.span>
             ))}
             <ReviewerAdder workspace={repo.workspace} selected={reviewers} suggested={[...defaults, ...suggested]} onAdd={(u) => setReviewers([...reviewers, u])} />
-            {reviewers.length > 1 && (
-              <button onClick={() => setReviewers([])} className="h-8 px-2 text-[12px] text-error hover:underline">Remove all</button>
-            )}
           </div>
         </div>
 

@@ -64,6 +64,7 @@ export type TabTarget =
   | { type: "news" }
   | { type: "jira" }
   | { type: "jenkins" }
+  | { type: "bitbucket" }
   | { type: "git"; id: ID };
 
 export interface Tab {
