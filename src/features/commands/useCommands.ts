@@ -42,6 +42,9 @@ import { useSnippetPicker } from "../../components/snippets/SnippetPicker";
 import { isMac, isTauri, modKey } from "../../lib/platform";
 import { timeAgo } from "../../lib/time";
 
+/** Stable empty list: a fresh [] in a zustand selector re-renders forever (React #185). */
+const NO_JOBS: never[] = [];
+
 export interface Command {
   id: string;
   title: string;
@@ -101,7 +104,7 @@ export function useCommands(): Command[] {
   const snippets = useSnippets((s) => s.snippets);
   const installed = useAvailability((s) => s.paths);
   const paletteOpen = useLayout((s) => s.paletteOpen);
-  const jenkinsJobs = useJenkins((s) => (s.me ? s.jobs : []));
+  const jenkinsJobs = useJenkins((s) => (s.me ? s.jobs : NO_JOBS));
   const wsProjects = useMemo(() => Object.values(projects).filter((p) => p.workspaceId === activeWorkspaceId), [projects, activeWorkspaceId]);
   const chats = useRecentChats(paletteOpen, wsProjects);
 
