@@ -65,6 +65,11 @@ impl PtyManager {
             .map_err(pty_err)?;
 
         let mut cmd = CommandBuilder::new(&opts.program);
+        // A bare shell opens as a login shell, like Terminal.app / iTerm: otherwise ~/.zprofile
+        // (Homebrew, pyenv, conda, nvm…) never runs and `python3` & co. resolve to the system ones.
+        if opts.args.is_empty() && is_login_capable_shell(&opts.program) {
+            cmd.arg("-l");
+        }
         cmd.args(&opts.args);
         if let Some(cwd) = opts.cwd {
             // Never silently fall back to another folder: an agent must run where it was asked to.
@@ -86,6 +91,12 @@ impl PtyManager {
         #[cfg(windows)]
         if let Some(path) = crate::process::fresh_path() {
             cmd.env("PATH", path);
+        }
+        // Apps started from the Dock get no locale; Python, pip, click and friends then fall back to
+        // ASCII and fail on any accent. Use the same default Terminal.app does.
+        #[cfg(not(windows))]
+        if std::env::var_os("LANG").is_none() && !opts.env.contains_key("LANG") {
+            cmd.env("LANG", "en_US.UTF-8");
         }
         cmd.env("TERM", "xterm-256color");
         cmd.env("COLORTERM", "truecolor");
@@ -272,5 +283,22 @@ mod windows_tests {
         let _ = m.kill(id);
         eprintln!("OUTPUT: {out:?}");
         assert!(out.contains("PS "), "no prompt: {out:?}");
+    }
+}
+
+/// zsh / bash / fish / sh / ksh / tcsh: shells that understand `-l`.
+fn is_login_capable_shell(program: &str) -> bool {
+    let name = std::path::Path::new(program).file_name().and_then(|n| n.to_str()).unwrap_or("");
+    matches!(name, "zsh" | "bash" | "fish" | "sh" | "ksh" | "tcsh" | "dash")
+}
+
+#[cfg(test)]
+mod login_shell_tests {
+    #[test]
+    fn detects_shells() {
+        assert!(super::is_login_capable_shell("/bin/zsh"));
+        assert!(super::is_login_capable_shell("/opt/homebrew/bin/fish"));
+        assert!(!super::is_login_capable_shell("powershell.exe"));
+        assert!(!super::is_login_capable_shell("/usr/local/bin/nvim"));
     }
 }

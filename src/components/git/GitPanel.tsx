@@ -54,6 +54,17 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
     if (tab === "changes") messageBox.current?.focus({ preventScroll: true });
   }, [tab, path]);
   const [openCommit, setOpenCommit] = useState<string | null>(null);
+  const push = async () => {
+    if (!status || busy) return;
+    const n = status.ahead;
+    const last = status.lastCommit;
+    await act(
+      "push",
+      () => gitService.push(path),
+      !status.upstream ? `Published ${status.branch} to origin` : n > 0 ? `Pushed ${n} commit${n === 1 ? "" : "s"} to ${status.upstream}` : `${status.branch} is already up to date`,
+      last ? `latest: ${last.short} ${last.subject}` : undefined,
+    );
+  };
   const showCommit = (hash: string | null) => {
     setOpenCommit(hash);
     setTab("history");
@@ -266,16 +277,7 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
         <button
           disabled={!!busy}
           title={!status.upstream ? `Publish ${status.branch} to origin` : status.ahead > 0 ? `${status.ahead} commit${status.ahead === 1 ? "" : "s"} to push to ${status.upstream}` : "Nothing to push"}
-          onClick={() => {
-            const n = status.ahead;
-            const last = status.lastCommit;
-            void act(
-              "push",
-              () => gitService.push(path),
-              !status.upstream ? `Published ${status.branch} to origin` : n > 0 ? `Pushed ${n} commit${n === 1 ? "" : "s"} to ${status.upstream}` : `${status.branch} is already up to date`,
-              last ? `latest: ${last.short} ${last.subject}` : undefined,
-            );
-          }}
+          onClick={() => void push()}
           className={cn(
             "flex h-7 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[12px] disabled:opacity-50",
             status.ahead > 0 || !status.upstream ? "bg-fg text-bg hover:bg-fg/85" : "text-fg-2 ring-1 ring-line hover:bg-surface",
@@ -337,10 +339,12 @@ export function GitPanel({ path, full = false }: { path: string; full?: boolean 
               onKeyDown={(e) => {
                 if (e.key === "Enter" && hasMod(e)) {
                   e.preventDefault();
-                  commit();
+                  // ⌘⇧↵ = push. ⌘↵ commits; with nothing to commit (empty message) it pushes what's ahead.
+                  if (e.shiftKey || (!message.trim() && status.ahead > 0)) void push();
+                  else commit();
                 }
               }}
-              placeholder="Commit message"
+              placeholder={`Commit message · ${modKey}↵ commit · ${modKey}⇧↵ push`}
               rows={2}
               className="w-full resize-none rounded-md bg-bg px-2.5 py-2 text-[12.5px] text-fg outline-none ring-1 ring-line-soft placeholder:text-faint focus:ring-fg/30"
             />

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { AlertTriangle, ArrowUpRight, Bot, Check, ChevronRight, Copy, Search, Square, WrapText } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowUpRight, Bot, Check, ChevronRight, Copy, Search, Square, WrapText } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildInfo, buildUrl, logChunk, stages as loadStages, stopBuild, type JobRef as Job } from "../../features/jenkins/jenkins";
@@ -165,11 +165,17 @@ function LogView({ log, running, jump }: { log: string; running: boolean; jump: 
   }, [lines, q, errorsOnly]);
   const errors = useMemo(() => lines.filter((l) => isErrorLine(l.t)).length, [lines]);
 
-  // Follow the tail while running, unless you scrolled up.
+  // Auto-scroll: stuck to the bottom by default; scrolling up switches to manual, scrolling back
+  // to the very bottom switches auto-scroll on again.
+  const [follow, setFollow] = useState(true);
+  const onScroll = () => {
+    const el = ref.current;
+    if (el) setFollow(el.scrollHeight - el.scrollTop - el.clientHeight < 24);
+  };
   useEffect(() => {
     const el = ref.current;
-    if (el && running && el.scrollHeight - el.scrollTop - el.clientHeight < 120) el.scrollTop = el.scrollHeight;
-  }, [shown, running]);
+    if (el && follow && jump == null) el.scrollTop = el.scrollHeight;
+  }, [shown, follow]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (jump == null) return;
     setQ("");
@@ -190,7 +196,7 @@ function LogView({ log, running, jump }: { log: string; running: boolean; jump: 
         <button className={cn(smallButton, wrap && "text-fg")} onClick={() => setWrap(!wrap)} title="Wrap lines"><WrapText size={11} /></button>
         <button className={smallButton} onClick={() => copy("log", log)} title="Copy the whole log">{copied === "log" ? <Check size={11} /> : <Copy size={11} />}</button>
       </div>
-      <div ref={ref} className="selectable max-h-[560px] min-h-40 overflow-auto py-2 font-mono text-[11.5px] leading-[1.6]">
+      <div ref={ref} onScroll={onScroll} className="selectable max-h-[560px] min-h-40 overflow-auto py-2 font-mono text-[11.5px] leading-[1.6]">
         {shown.map((l) => (
           <div key={l.n} data-n={l.n} className={cn("flex gap-3 px-3", isErrorLine(l.t) ? "bg-error/10 text-error" : isWarnLine(l.t) ? "text-warning" : l.t.startsWith("[Pipeline]") ? "text-faint" : "text-fg-2", jump === l.n && "ring-1 ring-error/50")}>
             <span className="w-10 shrink-0 select-none text-right text-faint/70">{l.n}</span>
@@ -200,6 +206,13 @@ function LogView({ log, running, jump }: { log: string; running: boolean; jump: 
         {!shown.length && <div className="px-4 py-6 text-center text-[12px] text-muted">{log ? "No lines match." : <span className="block space-y-2">{[90, 70, 80, 50].map((w) => <span key={w} className="block h-3 animate-pulse rounded bg-surface-2/70" style={{ width: `${w}%` }} />)}</span>}</div>}
         {running && <div className="px-3 pt-1 text-[11px] text-[#4c8ef7]"><span className="animate-pulse">● streaming…</span></div>}
       </div>
+      {!follow && (
+        <div className="flex justify-center border-t border-line-soft py-1.5">
+          <button onClick={() => (setFollow(true), ref.current && (ref.current.scrollTop = ref.current.scrollHeight))} className="flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] text-muted ring-1 ring-line hover:text-fg">
+            <ArrowDown size={11} /> Follow log
+          </button>
+        </div>
+      )}
     </div>
   );
 }
