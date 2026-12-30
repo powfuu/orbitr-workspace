@@ -1,4 +1,4 @@
-import { Bot, Copy, FolderSearch, FolderX, SquareTerminal, Trash2 } from "lucide-react";
+import { Bot, Copy, FolderSearch, FolderX, Globe, SquareTerminal, Trash2 } from "lucide-react";
 import { openInEditor } from "../../features/editors/openInEditor";
 import { AGENTS } from "../../features/agents/registry";
 import { Kbd } from "../ui/Kbd";
@@ -19,6 +19,7 @@ import { agentList } from "../../features/agents/registry";
 import { useAgentAvailability } from "../../features/agents/useAgentAvailability";
 import { startAgent } from "../../features/agents/agentActions";
 import { useTabs } from "../../stores/tabStore";
+import { openWeb } from "../../features/web/webStore";
 import { basename, isMac, modKey, tildify } from "../../lib/platform";
 import type { ID } from "../../types";
 import { AgentGlyph } from "../ui/AgentGlyph";
@@ -60,6 +61,9 @@ export function ProjectView({ id }: { id: ID }) {
           title="Open Vim in this project"
         >
           <AgentGlyph agent={AGENTS.nvim} size={16} /> Open in Vim <Kbd>{modKey}E</Kbd>
+        </button>
+        <button onClick={() => openWeb("", project.id)} title="Open this project's app in the built-in browser" className="flex h-8 items-center gap-2 rounded-lg px-3 text-[12.5px] text-fg ring-1 ring-line hover:bg-surface">
+          <Globe size={15} /> Open web
         </button>
         <IconButton icon={FolderSearch} label={isMac ? "Reveal in Finder" : "Show in Explorer"} onClick={() => void revealProject(project.path)} />
         <IconButton icon={Trash2} label="Remove project" onClick={() => void removeProject(project.id)} />

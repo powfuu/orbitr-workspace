@@ -4,5 +4,12 @@
 <dict>
   <key>NSMicrophoneUsageDescription</key>
   <string>Orbitr uses the microphone for voice input to your agents and terminals. Audio is transcribed on this device and never uploaded.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+    <key>NSAllowsArbitraryLoadsInWebContent</key>
+    <true/>
+  </dict>
 </dict>
 </plist>

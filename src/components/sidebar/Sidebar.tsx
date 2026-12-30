@@ -14,6 +14,7 @@ import { useLayout } from "../../stores/layoutStore";
 import { addProjectFromDialog } from "../../features/projects/addProject";
 import { AGENTS, agentList, isEditor } from "../../features/agents/registry";
 import { openInEditor } from "../../features/editors/openInEditor";
+import { WebSidebarSection } from "../web/WebSidebarSection";
 import { isMac, modKey } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import { Wordmark } from "../ui/Logo";
@@ -229,6 +230,8 @@ export function Sidebar() {
             />
           )}
         </SidebarSection>
+
+        <WebSidebarSection filter={q} />
 
         <SidebarSection id="editors" icon={FileCode2} title="Editors" count={editors.length} onAdd={() => void openInEditor()} addLabel={`Open Vim (${modKey}E)`}>
           {editors.length === 0 ? (

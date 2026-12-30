@@ -25,13 +25,29 @@ cpal = "0.18"
 reqwest = { version = "0.13", default-features = false, features = ["rustls", "stream"] }
 futures-util = "0.3"
 base64 = "0.21"
+# Built-in browser (src/web): its own webviews, outside Tauri's IPC. Same version Tauri uses.
+wry = { version = "0.57", features = ["devtools"] }
+openh264 = "0.6"
+mp4 = "0.14"
+png = "0.18"
+jpeg-encoder = "0.6"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 security-framework = "3"
 whisper-rs = { version = "0.16", features = ["metal"] }
+objc2 = "0.6"
+block2 = "0.6"
+objc2-foundation = "0.3"
+objc2-core-foundation = "0.3"
+objc2-core-graphics = "0.3"
+objc2-app-kit = "0.3"
+objc2-web-kit = "0.3"
 
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 whisper-rs = "0.16"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_System_Com", "Win32_UI_Shell"] }
+jpeg-decoder = { version = "0.3", default-features = false }

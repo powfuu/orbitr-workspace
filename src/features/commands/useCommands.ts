@@ -2,7 +2,7 @@ import { openJira } from "../jira/jira";
 import { openJenkins, useJenkins } from "../jenkins/jenkins";
 import { openBitbucket } from "../bitbucket/bitbucketBrowse";
 import {
-  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderGit2, FolderPlus,
+  ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BarChart3, Blocks, Bot, Newspaper, Columns2, Download, FileCode2, Folder, FolderGit2, FolderPlus, Globe,
   FolderSearch, Gauge, GitBranch, Maximize2, Keyboard, LayoutDashboard, LayoutGrid, ListTree, MessagesSquare, Mic, Palette, PanelLeft,
   PanelRight, Pencil, Plus, RefreshCw, RotateCw, Rows2, Search, Settings, Sparkles, Square, SquareTerminal, TextQuote,
   Rocket, Ticket, Trash2, X, type LucideIcon } from "lucide-react";
@@ -24,7 +24,7 @@ import { AGENTS, agentList, isEditor } from "../agents/registry";
 import { removeAgent, restartAgent, startAgent, stopAgent } from "../agents/agentActions";
 import { installAgent } from "../agents/installAgent";
 import { useAvailability } from "../agents/availabilityStore";
-import { openInEditor } from "../editors/openInEditor";
+import { contextProject, openInEditor } from "../editors/openInEditor";
 import { deleteWorkspace, removeProject, revealProject } from "../workspaces/manageActions";
 import { THEMES } from "../theme/themes";
 import { useSnippets } from "../snippets/snippetStore";
@@ -39,6 +39,7 @@ import { gitService } from "../../services/git";
 import { listAgentChats, type ChatSummary } from "../../services/agents";
 import { useQuickOpen } from "../../components/editors/QuickOpen";
 import { useSnippetPicker } from "../../components/snippets/SnippetPicker";
+import { openWeb } from "../web/webStore";
 import { isMac, isTauri, modKey } from "../../lib/platform";
 import { timeAgo } from "../../lib/time";
 
@@ -120,6 +121,7 @@ export function useCommands(): Command[] {
     add({ id: "jira", title: "Jira (inbox, my issues, branches)", group: "Navigate", icon: Ticket, keywords: "issues tickets mentions comments", run: () => openJira() });
     add({ id: "bitbucket", title: "Bitbucket (repositories, branches, commits, PRs)", group: "Navigate", icon: FolderGit2, keywords: "repos clone code pull requests", run: () => openBitbucket() });
     add({ id: "jenkins", title: "Jenkins (deploy, builds, logs)", group: "Navigate", icon: Rocket, keywords: "deploy build pipeline ci vpn", run: () => openJenkins() });
+    add({ id: "web", title: "Open a web page (browser, debugger, recorder)", group: "Navigate", icon: Globe, keywords: "browser navegador localhost record grabar console consola stores angular react", run: () => openWeb("", contextProject() ?? undefined) });
     add({ id: "news", title: "News (agent updates, popular models)", group: "Navigate", icon: Newspaper, keywords: "models trending updates changelog", run: () => tabs.open({ type: "news" }) });
     add({ id: "dashboard", title: "Go to Dashboard", group: "Navigate", icon: LayoutDashboard, keywords: "home inicio", run: () => tabs.open({ type: "home" }) });
     add({ id: "usage", title: "Show usage and plan limits", group: "Navigate", icon: BarChart3, keywords: "cost tokens limits uso", run: () => { tabs.open({ type: "home" }); scrollTo("dashboard-usage"); } });

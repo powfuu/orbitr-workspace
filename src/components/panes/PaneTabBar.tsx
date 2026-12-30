@@ -9,6 +9,7 @@ import { useSessions } from "../../stores/sessionStore";
 import { useLayout } from "../../stores/layoutStore";
 import { describeTab } from "../../features/tabs/describeTab";
 import { TAB_MIME, useTabDrag } from "../../features/panes/dragState";
+import { useWebPages } from "../../features/web/webStore";
 import { isMac, modKey } from "../../lib/platform";
 import { cn } from "../../lib/cn";
 import type { ID } from "../../types";
@@ -40,6 +41,7 @@ export function PaneTabBar({ paneId, group, focused, multi, topLeft, topRight }:
   const workspaces = useWorkspaces((s) => s.workspaces);
   const projects = useWorkspaces((s) => s.projects);
   const agents = useSessions((s) => s.agents);
+  const pages = useWebPages((x) => x.pages);
   const { sidebarOpen, terminalOpen, toggleSidebar, toggleTerminal, focusMode } = useLayout();
   const setDrag = useTabDrag((s) => s.set);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
@@ -115,7 +117,7 @@ export function PaneTabBar({ paneId, group, focused, multi, topLeft, topRight }:
             const projectId = projectOfTarget(tab.target, agents);
             const members = projectId ? group.tabs.filter((t) => projectOfTarget(t.target, agents) === projectId) : [tab];
             if (projectId && members[0]!.id !== tab.id) return null;
-            const described = describeTab(tab.target, { workspaces, projects, agents });
+            const described = describeTab(tab.target, { workspaces, projects, agents, pages });
             const title = projectId ? (projects[projectId]?.name ?? described.title) : described.title;
             const Icon = projectId ? Folder : described.icon;
             const inGroup = members.some((t) => t.id === group.activeTabId);

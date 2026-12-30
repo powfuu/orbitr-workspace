@@ -1,4 +1,4 @@
-import { isMac, modKey } from "../../lib/platform";
+import { isMac, isWindows, modKey } from "../../lib/platform";
 
 /** Every keyboard shortcut, for the cheat sheet. Handlers live in hooks/useGlobalShortcuts.ts. */
 export interface Shortcut {
@@ -34,6 +34,7 @@ export const SHORTCUTS: { group: string; items: Shortcut[] }[] = [
       { keys: [m, ";"], label: "Send a snippet" },
       { keys: [m, "T"], label: "New terminal" },
       { keys: isMac ? [m, "F"] : [ctrl, shift, "F"], label: "Find in output" },
+      ...(isWindows ? [{ keys: [ctrl, "V"], label: "Paste text or image (Shift+Insert in Vim)" }] : []),
       { keys: [m, shift, "L"], label: "Agent timeline" },
       { keys: [m, shift, "V"], label: "Voice input (speak, then pause)" },
     ],

@@ -6,6 +6,7 @@ mod persistence;
 mod process;
 mod terminal;
 mod voice;
+mod web;
 
 use tauri::Manager;
 use terminal::PtyManager;
@@ -19,6 +20,7 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .manage(PtyManager::default())
         .manage(commands::voice::VoiceState::default())
+        .manage(web::Recordings::default())
         .invoke_handler(tauri::generate_handler![
             commands::system::platform_info,
             commands::terminal::pty_spawn,
@@ -118,6 +120,25 @@ pub fn run() {
             commands::git::git_stage_resolved,
             commands::fonts::nerd_fonts,
             commands::fonts::read_font,
+            web::web_open,
+            web::web_bounds,
+            web::web_action,
+            web::web_eval,
+            web::web_close,
+            web::web_still,
+            web::web_shot,
+            web::web_record_start,
+            web::web_record_cut,
+            web::web_record_stop,
+            web::web_item_new,
+            web::web_item_save,
+            web::web_items,
+            web::web_item_read,
+            web::web_item_delete,
+            web::web_item_share,
+            web::web_item_copy,
+            web::web_item_path,
+            web::web_dev_servers,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Orbitr")

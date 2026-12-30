@@ -58,6 +58,19 @@ npm run tauri build    # release bundle
 | Mod+E | Open Vim/Neovim in the current project |
 | Mod+P | Fuzzy-find a file and open it in Vim (name:line jumps) |
 | Mod+W | Close tab |
+| Mod+R / Mod+L (inside a web page) | Reload / go to the address bar |
+
+## Web engine
+
+A **Web** tab is a real browser (WKWebView on macOS, WebView2 on Windows) with a debugger around it. Open one from the sidebar, the palette or a project; it lists the dev servers running on your machine.
+
+- **Console, Problems, Network**: logs, a prompt that runs in the page, and errors grouped with a likely cause and their source line through source maps. *Fix* hands one to an agent.
+- **State**: reads the app's stores (Redux, NgRx, NGXS, Zustand with devtools, Pinia, Vuex, TanStack Query, Angular services/components/signals, or any global variable you watch) plus storage and cookies. Save, compare and restore them.
+- **Session**: everything that happened, in order. Drag over the lines to choose a piece (or press *start here* and go through the flow), tick console, network, stores or video, and copy it or send it to an agent. *Keep video* films in the background (last 5 minutes), so a piece chosen afterwards has picture too.
+- **Keep state** (check in the toolbar): a reload, yours or the dev server's after saving a file, comes back to the same point: services, stores, route, forms and scroll. Only what your flow changed is put back, so new values in the code win. Shift+reload starts clean. In React and Vue, component-local state is left to their own hot reload.
+- **Record / Screenshot / Pick element**: every capture keeps the console, network and stores of its moment. *Send* copies it to `<project>/.orbitr/` (git-ignored) with a `report.md` the agent reads: timeline, stills, problems and state changes. Tokens, passwords and cookies are redacted there.
+
+Saved states keep the real values, sessions included, only in the app's data folder on this machine. Not saved: IndexedDB and HttpOnly cookies. Content inside iframes isn't inspected.
 
 ## Layout
 
@@ -65,11 +78,12 @@ npm run tauri build    # release bundle
 src/
   app/            App root
   components/     layout · sidebar · tabs · workspace · terminal · palette · ui
-  features/       agents (registry) · projects · tabs · commands
+  features/       agents (registry) · projects · tabs · commands · web (debugger, captures, reports)
   stores/         layout · workspace · tabs · sessions (Zustand)
   hooks/ lib/ types/ styles/
 src-tauri/src/
   commands/       Tauri commands (system::platform_info)
+  web/            built-in browser: native views, page bridge, recorder, capture library
 ```
 
 ## Status

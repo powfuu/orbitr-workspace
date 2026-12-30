@@ -1,3 +1,4 @@
+import type { MouseEvent } from "react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "../../lib/cn";
 import { Tooltip } from "./Tooltip";
@@ -6,7 +7,7 @@ interface Props {
   icon: LucideIcon;
   label: string;
   shortcut?: string;
-  onClick?: () => void;
+  onClick?: (e: MouseEvent<HTMLButtonElement>) => void;
   active?: boolean;
   disabled?: boolean;
   size?: "sm" | "md" | "lg";

@@ -8,15 +8,28 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { currentTheme, onThemeChange } from "../theme/applyTheme";
 import { ensureTerminalFont, terminalFontFamily, useFonts } from "./fonts";
 import { useSettings, type Settings } from "../../stores/settingsStore";
-import { isTauri } from "../../lib/platform";
+import { isTauri, isWindows } from "../../lib/platform";
 import type { ID } from "../../types";
 import { useSessions } from "../../stores/sessionStore";
-import { isEditor } from "../agents/registry";
+import { AGENTS, isEditor } from "../agents/registry";
 
 const isEditorSession = (id: ID) => {
   const a = useSessions.getState().agents.find((x) => x.id === id);
   return !!a && isEditor(a.kind);
 };
+
+/**
+ * Windows: an image on the clipboard can't be typed into a PTY, so press the agent's own
+ * "paste image" key and let it read the clipboard. Plain terminals get Alt+V (Claude Code's key).
+ */
+function pasteImage(id: ID, term: Terminal, e: ClipboardEvent) {
+  const data = e.clipboardData;
+  if (!data || isEditorSession(id) || data.getData("text/plain") || ![...data.items].some((i) => i.type.startsWith("image/"))) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const agent = useSessions.getState().agents.find((x) => x.id === id);
+  term.input(!agent || AGENTS[agent.kind]?.altVPastesImage ? "\x1bv" : "\x16", true);
+}
 
 /**
  * Owns xterm.js instances outside React. Each terminal lives in its own DOM node
@@ -108,6 +121,9 @@ export const terminalRegistry = {
     // Terminals can't tell Ctrl+Shift+F from Ctrl+F. In Vim/Neovim tabs send the CSI u form
     // (ESC [ <code> ; 6 u) so mappings like <C-S-f> work; shells keep the classic bytes.
     term.attachCustomKeyEventHandler((e) => {
+      // Windows: xterm would send Ctrl+V as ^V and cancel the browser's paste. Skip it so the native
+      // paste event fires. Vim/Neovim keep Ctrl+V (visual block); Shift+Insert pastes there.
+      if (isWindows && e.ctrlKey && !e.shiftKey && !e.altKey && !e.metaKey && e.key.toLowerCase() === "v" && !isEditorSession(id)) return false;
       if (e.type !== "keydown" || !e.ctrlKey || !e.shiftKey || e.altKey || e.metaKey) return true;
       const letter = /^Key([A-Z])$/.exec(e.code)?.[1];
       if (!letter || !isEditorSession(id)) return true;
@@ -117,6 +133,8 @@ export const terminalRegistry = {
     });
     const host = document.createElement("div");
     host.className = "h-full w-full";
+    // Capture: runs before xterm's own paste handler, which only knows text.
+    if (isWindows) host.addEventListener("paste", (e) => pasteImage(id, term, e), true);
     entries.set(id, { term, fit, serializer, search, host, opened: false });
     return term;
   },
