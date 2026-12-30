@@ -65,19 +65,39 @@ jobs:
             echo "updater=true" >> "$GITHUB_OUTPUT"
           fi
 
+      # Empty APPLE_* variables make the bundler import a certificate that isn't there, so they are
+      # only set when the secrets exist. Without them the app gets an ad-hoc signature.
+      - name: macOS signing
+        if: runner.os == 'macOS'
+        shell: bash
+        env:
+          CERT: ${{ secrets.APPLE_CERTIFICATE }}
+          CERT_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          ID: ${{ secrets.APPLE_ID }}
+          PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          put() { if [ -n "$2" ]; then { echo "$1<<ORBITR_EOF"; echo "$2"; echo ORBITR_EOF; } >> "$GITHUB_ENV"; fi; }
+          if [ -z "$CERT" ]; then
+            put APPLE_SIGNING_IDENTITY "-"
+          else
+            put APPLE_CERTIFICATE "$CERT"
+            put APPLE_CERTIFICATE_PASSWORD "$CERT_PASSWORD"
+            put APPLE_SIGNING_IDENTITY "$IDENTITY"
+            put APPLE_ID "$ID"
+            put APPLE_PASSWORD "$PASSWORD"
+            put APPLE_TEAM_ID "$TEAM_ID"
+          fi
+
       - uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         with:
-          tagName: v__VERSION__
+          # Only a version tag publishes. Run by hand, it just builds (installers under Artifacts).
+          tagName: ${{ github.ref_type == 'tag' && 'v__VERSION__' || '' }}
           releaseName: Orbitr v__VERSION__
           releaseBody: |
             **Windows:** download the `.exe` (or `.msi`) and run it. If SmartScreen warns, click "More info" → "Run anyway".
@@ -86,6 +106,16 @@ jobs:
           prerelease: false
           includeUpdaterJson: ${{ steps.cfg.outputs.updater }}
           args: --target ${{ matrix.target }} ${{ steps.cfg.outputs.extra }}
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: Orbitr-${{ matrix.target }}
+          if-no-files-found: error
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/nsis/*.exe
+            src-tauri/target/${{ matrix.target }}/release/bundle/msi/*.msi
 
   checks:
     # Same gates as local development, on every tag.
